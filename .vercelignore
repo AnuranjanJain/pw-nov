@@ -1,0 +1,6 @@
+.env
+.env.*
+.git
+.vercel
+dist
+node_modules

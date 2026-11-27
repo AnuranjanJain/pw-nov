@@ -33,6 +33,12 @@ The sample experience runs without a key. Copy `.env.example` to `.env` and set 
 
 ## Deploy and submit
 
+### Vercel
+
+The included Vite configuration builds the dashboard into `dist` and routes the three `/api` endpoints to Node functions backed by the same Express app used locally. Link the checkout to a Vercel project, add `GEMINI_API_KEY` as a sensitive Production environment variable, set `SAANS_RELEASE_COMMIT` to the full Git commit SHA, and run `vercel deploy --prod`. Keep local `.env` files out of deployment uploads.
+
+### Cloud Run
+
 Build the included Dockerfile for Google Cloud Run. Use request-based billing with zero minimum instances and a low maximum (start with one), put the Gemini key in Secret Manager, and set a budget alert and provider quotas before allowing public traffic. Keep live Google Maps data disabled for the first judging demo. The application limits provider requests per active instance.
 
 For a billing-enabled project, create a Secret Manager secret named `saans-gemini-api-key`. Grant the dedicated Cloud Run service account Secret Accessor on that secret. After authenticating `gcloud`, deploy from the repository root:
