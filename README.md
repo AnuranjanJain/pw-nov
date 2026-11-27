@@ -33,6 +33,18 @@ The sample experience runs without a key. Copy `.env.example` to `.env` and set 
 
 ## Deploy and submit
 
-Build the included Dockerfile for Google Cloud Run. Use request-based billing with zero minimum instances and a low maximum (start with one), put the Gemini key in Secret Manager, and set a budget alert and provider quotas before allowing public traffic. Keep live Google Maps data disabled for the first judging demo. The application limits provider requests per active instance. Verify the Gemini answer on the deployed URL.
+Build the included Dockerfile for Google Cloud Run. Use request-based billing with zero minimum instances and a low maximum (start with one), put the Gemini key in Secret Manager, and set a budget alert and provider quotas before allowing public traffic. Keep live Google Maps data disabled for the first judging demo. The application limits provider requests per active instance.
+
+For a billing-enabled project, create a Secret Manager secret named `saans-gemini-api-key`. Grant the dedicated Cloud Run service account Secret Accessor on that secret. After authenticating `gcloud`, deploy from the repository root:
+
+```sh
+gcloud run deploy saans --source=. --project=PROJECT_ID --region=asia-south1 \
+  --service-account=saans-runtime@PROJECT_ID.iam.gserviceaccount.com \
+  --allow-unauthenticated --min=0 --max=1 --cpu-throttling \
+  --update-env-vars=ENABLE_GOOGLE_AIR=false \
+  --update-secrets=GEMINI_API_KEY=saans-gemini-api-key:latest
+```
+
+The public preview should show a Gemini explanation for the sample using **Ask Saans**. Review the browser console and verify the rules fallback before submitting.
 
 Publish only `main` in a public GitHub repository. Keep the tracked files and Git history below 10 MB, and exclude dependencies, build outputs, and local secrets. Include the public repository URL and preview URL as appropriate after confirming the official submission instructions.
