@@ -1,0 +1,94 @@
+export const areas = {
+  delhi: { name: 'New Delhi', latitude: 28.6139, longitude: 77.209, values: [342, 326, 298, 264, 237, 278, 314] },
+  noida: { name: 'Noida', latitude: 28.5355, longitude: 77.391, values: [385, 370, 351, 314, 288, 310, 355] },
+  gurugram: { name: 'Gurugram', latitude: 28.4595, longitude: 77.0266, values: [278, 290, 258, 229, 207, 249, 283] },
+} as const;
+export type Area = keyof typeof areas;
+export type Reading = { at: string; aqi: number; pollutant?: string };
+export type Air = { current: Reading; forecast: Reading[]; source: 'sample' | 'google'; fallback?: boolean };
+export const choices = {
+  household: ['Adults', 'Child or sensitive household'],
+  schedule: ['Flexible activity', 'Fixed school pickup'],
+  activity: ['Morning', 'Afternoon', 'Evening'],
+  commute: ['Solo car', 'Public transport', 'Walk or cycle'],
+  purifier: ['No purifier', 'Purifier available'],
+} as const;
+export type Profile = { [Key in keyof typeof choices]: (typeof choices)[Key][number] };
+export const defaults: Profile = { household: 'Adults', schedule: 'Flexible activity', activity: 'Afternoon', commute: 'Solo car', purifier: 'Purifier available' };
+export const topics = { outdoor: 'When should we go out?', indoor: 'What can I do indoors?', travel: 'How can I commute greener?' } as const;
+export type Topic = keyof typeof topics;
+
+export function sampleAir(area: Area): Air {
+  const [aqi, ...forecast] = areas[area].values;
+  return {
+    current: { at: '2025-01-15T02:30:00Z', aqi, pollutant: 'PM₂.₅' },
+    forecast: forecast.map((value, index) => ({ at: new Date(Date.UTC(2025, 0, 15, 4 + 2 * index, 30)).toISOString(), aqi: value })),
+    source: 'sample',
+  };
+}
+
+export function category(aqi: number) {
+  if (aqi <= 50) return 'Good';
+  if (aqi <= 100) return 'Satisfactory';
+  if (aqi <= 200) return 'Moderate';
+  if (aqi <= 300) return 'Poor';
+  if (aqi <= 400) return 'Very poor';
+  return 'Severe';
+}
+
+const istTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+const istHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hourCycle: 'h23' });
+
+export function time(at: string) {
+  return istTime.format(new Date(at)).toUpperCase();
+}
+
+export function bestWindow(air: Air) {
+  const best = air.forecast.reduce<Reading | undefined>((lowest, point) =>
+    !lowest || point.aqi < lowest.aqi ? point : lowest, undefined);
+  return best && best.aqi < air.current.aqi ? best : undefined;
+}
+
+export type Action = { id: Topic; title: string; body: string; impact: string; alternative: string };
+
+export function makePlan(profile: Profile, air: Air): Action[] {
+  const sensitive = profile.household !== 'Adults';
+  const fixed = profile.schedule === 'Fixed school pickup';
+  const severe = air.current.aqi > 400;
+  const polluted = air.current.aqi > 200 || (sensitive && air.current.aqi > 100);
+  const periodStart = { Morning: 6, Afternoon: 12, Evening: 17 }[profile.activity];
+  const periodEnd = { Morning: 12, Afternoon: 17, Evening: 22 }[profile.activity];
+  const inPeriod = air.forecast.filter((reading) => {
+    const hour = Number(istHour.format(new Date(reading.at)));
+    return hour >= periodStart && hour < periodEnd;
+  });
+  const best = bestWindow(inPeriod.length ? { ...air, forecast: inPeriod } : air);
+  const outdoor = {
+    id: 'outdoor',
+    title: fixed ? 'Keep school pickup short' : polluted ? 'Move strenuous activity indoors' : 'Check conditions before heading out',
+    body: fixed
+      ? 'Keep the pickup time. Ask whether your child can wait indoors and choose a pickup point away from idling traffic if possible.'
+      : polluted
+        ? sensitive ? 'Choose indoor play or exercise for the sensitive household member today.' : 'Swap vigorous outdoor exercise for an indoor session when readings are elevated.'
+        : 'Use the hourly forecast to plan your activity and check conditions again before leaving.',
+    impact: 'Less time outdoors during elevated pollution can reduce exposure.',
+    alternative: best && !fixed && !severe ? `If you must go out, ${time(best.at)} has a lower forecast reading. Recheck before leaving.` : 'For essential trips, limit strenuous activity and keep time outside brief when pollution is elevated.',
+  } satisfies Action;
+  const indoor = {
+    id: 'indoor',
+    title: profile.purifier === 'Purifier available' ? 'Clean the air in one room' : 'Cut indoor smoke at the source',
+    body: profile.purifier === 'Purifier available'
+      ? 'Use an appropriately sized particle filter in the room your household uses most. Follow its filter replacement guidance.'
+      : 'Skip incense and candles, and use an exhaust fan that vents outside while cooking if available.',
+    impact: 'Reducing indoor particle sources or filtering room air can lower indoor particle exposure.',
+    alternative: 'Recheck outdoor conditions before airing out a room. Keep necessary ventilation for cooking and combustion appliances.',
+  } satisfies Action;
+  const travel = {
+    id: 'travel',
+    title: profile.commute === 'Solo car' ? 'Swap one solo car trip' : profile.commute === 'Public transport' ? 'Keep the shared commute' : 'Adapt your active commute',
+    body: profile.commute === 'Solo car' ? 'Try the Metro or a shared ride for one practical trip. If driving, switch off the engine when parked and safe to do so.' : profile.commute === 'Public transport' ? 'Use your usual transit route and wait away from idling vehicles if practical.' : polluted ? 'Consider transit for a long or strenuous trip while pollution is elevated.' : 'Choose quieter streets away from heavy traffic where practical.',
+    impact: 'Replacing a solo car trip can avoid that vehicle’s tailpipe emissions for the trip.',
+    alternative: 'If the trip cannot change, combine errands where practical and avoid unnecessary idling.',
+  } satisfies Action;
+  return !fixed && polluted && sensitive ? [indoor, outdoor, travel] : [outdoor, indoor, travel];
+}

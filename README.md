@@ -1,0 +1,38 @@
+# Saans
+
+Saans is a Delhi-NCR winter smog assistant for **Challenge 6 · Urban Air Quality Assistant**. It turns an outdoor air reading into a daily plan for households, with practical choices for activity, indoor air, and travel.
+
+## Run locally
+
+Requires Node.js 22.18+ and npm.
+
+```sh
+npm ci
+npm run dev          # http://127.0.0.1:4173
+npm test             # rules and provider failure cases
+npm run build        # TypeScript checks and production frontend
+npm start            # serve the production build and API
+```
+
+The sample experience runs without a key. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to try Gemini. Keep the key on the server. The default model is `gemini-3.1-flash-lite`; set `GEMINI_MODEL` to override it. If the service cannot respond, the answer is labeled as rule-based.
+
+## Judge walkthrough
+
+1. Open the New Delhi sample and scrub the outlook to compare hours. Toggle **2D view** to see the same readings without the skyline.
+2. Under **Your plan for today**, select **Child or sensitive household**, then **Fixed school pickup** and **No purifier**. Watch the priorities and indoor alternative change.
+3. Open **Impact and alternatives**. Exposure reduction and avoided tailpipe emissions are distinct effects. Saans does not estimate health outcomes or citywide impacts.
+4. Use **Ask Saans** to explain a recommendation, then copy the community checklist. The checklist omits household selections.
+
+## Approach and assumptions
+
+- `src/air.ts` contains the shared decision logic, area list, and synthetic sample scenarios dated 15 January 2025. The displayed index is India CPCB, where higher values indicate poorer air. The selected activity period informs which lower forecast reading is suggested. A fixed schedule preserves the trip, and a lower forecast is never described as safe.
+- `src/main.tsx` is the React interface. `server/` validates requests, derives recommendations, and calls Google services. Gemini sees a preset question and the selected advice. It does not select actions, alter readings, or receive a user's raw profile or identity.
+- Optional live mode uses Google Maps Air Quality for the three fixed area centers. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible. Live readings are explained locally from the displayed data, while Gemini explains sample scenarios.
+- Air quality is a location-level estimate. Saans does not measure indoor air or estimate an individual's exposure. General guidance draws on [CPCB](https://airquality.cpcb.gov.in/AQI_India/), [WHO](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication), and the [EPA](https://www.epa.gov/indoor-air-quality-iaq/guide-air-cleaners-home).
+- The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. It is an illustration rather than footage of an observed pollution event.
+
+## Deploy and submit
+
+Build the included Dockerfile for Google Cloud Run. Use request-based billing with zero minimum instances and a low maximum (start with one), put the Gemini key in Secret Manager, and set a budget alert and provider quotas before allowing public traffic. Keep live Google Maps data disabled for the first judging demo. The application limits provider requests per active instance. Verify the Gemini answer on the deployed URL.
+
+Publish only `main` in a public GitHub repository. Keep the tracked files and Git history below 10 MB, and exclude dependencies, build outputs, and local secrets. Include the public repository URL and preview URL as appropriate after confirming the official submission instructions.
