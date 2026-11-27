@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { areas, choices, makePlan, sampleAir, topics, type Area, type Profile, type Topic } from '../src/air.ts';
 import { explain, googleAir } from './providers.ts';
+import { speakWithVasudha } from './voice.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -35,8 +36,10 @@ function limiter(limit: number) {
 }
 const aiAllowed = limiter(20);
 const airAllowed = limiter(12);
+const voiceAllowed = limiter(6);
 const mapsKey = process.env.ENABLE_GOOGLE_AIR === 'true' ? process.env.GOOGLE_MAPS_API_KEY : undefined;
 const geminiKey = process.env.GEMINI_API_KEY;
+const gnaniKey = process.env.GNANI_API_KEY?.trim();
 const release = process.env.SAANS_RELEASE_COMMIT;
 const deployedCommit = release && /^[a-f0-9]{40}$/.test(release) ? release : undefined;
 
@@ -48,19 +51,37 @@ async function loadAir(area: Area, mode: unknown) {
   return { ...sampleAir(area), fallback: true };
 }
 
-app.get('/api/config', (_req, res) => res.json({ liveAir: Boolean(mapsKey), gemini: Boolean(geminiKey), commit: deployedCommit }));
+app.get('/api/config', (_req, res) => res.json({ liveAir: Boolean(mapsKey), gemini: Boolean(geminiKey), voice: Boolean(gnaniKey), commit: deployedCommit }));
 app.get('/api/air', async (req, res) => {
   if (!isArea(req.query.area)) { res.status(400).json({ error: 'Unknown area' }); return; }
   res.json(await loadAir(req.query.area, req.query.mode));
 });
+function sampleRecommendation(body: unknown) {
+  if (!body || typeof body !== 'object') return;
+  const { area, profile, topic } = body as Record<string, unknown>;
+  if (!isArea(area) || !isProfile(profile) || !isTopic(topic)) return;
+  const action = makePlan(profile, sampleAir(area)).find((item) => item.id === topic);
+  if (action) return { action, area, topic };
+}
+
 app.post('/api/explain', async (req, res) => {
-  const { area, profile, topic } = req.body ?? {};
-  if (!isArea(area) || !isProfile(profile) || !isTopic(topic)) {
-    res.status(400).json({ error: 'Invalid scenario, profile, or topic' }); return;
+  const selection = sampleRecommendation(req.body);
+  if (!selection) { res.status(400).json({ error: 'Invalid scenario, profile, or topic' }); return; }
+  res.json(await explain(selection.action, selection.topic, geminiKey && aiAllowed() ? geminiKey : undefined, process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite'));
+});
+app.post('/api/voice', async (req, res) => {
+  const selection = sampleRecommendation(req.body);
+  if (!selection) { res.status(400).json({ error: 'Invalid scenario, profile, or topic' }); return; }
+  if (!gnaniKey) { res.status(503).json({ error: 'Voice playback is not configured' }); return; }
+  if (!voiceAllowed()) { res.status(429).json({ error: 'Voice playback is busy. Try again in a minute.' }); return; }
+
+  try {
+    const text = `Here is your sample air quality recommendation for ${areas[selection.area].name}. ${selection.action.body}`;
+    const audio = await speakWithVasudha(text, gnaniKey);
+    res.type('audio/wav').send(audio);
+  } catch {
+    res.status(502).json({ error: 'Vasudha audio is temporarily unavailable.' });
   }
-  const air = sampleAir(area);
-  const action = makePlan(profile, air).find((item) => item.id === topic)!;
-  res.json(await explain(action, topic, geminiKey && aiAllowed() ? geminiKey : undefined, process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite'));
 });
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown API endpoint' }));
 const apiError: ErrorRequestHandler = (error, _req, res, next) => {

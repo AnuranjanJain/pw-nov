@@ -8,7 +8,7 @@ import { defaults } from '../src/air.ts';
 test('the running API handles an unconfigured demo and rejects malformed requests', async (t) => {
   const server = spawn(process.execPath, ['server/index.ts'], {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', GEMINI_API_KEY: '', SAANS_RELEASE_COMMIT: '', ENABLE_GOOGLE_AIR: 'false' },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', GEMINI_API_KEY: '', GNANI_API_KEY: '', SAANS_RELEASE_COMMIT: '', ENABLE_GOOGLE_AIR: 'false' },
   });
   t.after(async () => {
     if (server.exitCode === null && server.signalCode === null) {
@@ -26,7 +26,7 @@ test('the running API handles an unconfigured demo and rejects malformed request
 
   const base = `http://127.0.0.1:${port}`;
   const config = await fetch(`${base}/api/config`);
-  assert.deepEqual(await config.json(), { liveAir: false, gemini: false });
+  assert.deepEqual(await config.json(), { liveAir: false, gemini: false, voice: false });
   assert.equal(config.headers.get('cache-control'), 'no-store');
 
   const air = await fetch(`${base}/api/air?area=noida&mode=live`);
@@ -43,4 +43,10 @@ test('the running API handles an unconfigured demo and rejects malformed request
   await (await submit('{"broken"')).json().then((error) => assert.equal(error.error, 'Invalid JSON body'));
   assert.equal((await submit(JSON.stringify({ topic: 'constructor' }))).status, 400);
   assert.equal((await submit(JSON.stringify({ padding: 'x'.repeat(3000) }))).status, 413);
+
+  const voice = (body: object) => fetch(`${base}/api/voice`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  assert.equal((await voice({ text: 'Arbitrary speech request' })).status, 400);
+  assert.equal((await voice({ area: 'delhi', profile: defaults, topic: 'indoor' })).status, 503);
 });

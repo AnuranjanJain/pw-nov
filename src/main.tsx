@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, CalendarClock, Check, ChevronDown, CircleHelp, CloudFog, Copy, House, Layers3, MapPin, Pause, Play, Sparkles, TrainFront, Wind } from 'lucide-react';
 import { areas, bestWindow, category, choices, defaults, makePlan, sampleAir, time, topics, type Area, type Profile, type Topic } from './air.ts';
+import { VoiceReadout } from './VoiceReadout.tsx';
 import './style.css';
 
 const icons = { outdoor: CalendarClock, indoor: House, travel: TrainFront };
@@ -48,6 +49,8 @@ function App() {
   const [flat, setFlat] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [liveAvailable, setLiveAvailable] = useState(false);
   const [geminiAvailable, setGeminiAvailable] = useState(false);
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  const [voiceTopic, setVoiceTopic] = useState<Topic>();
   const [live, setLive] = useState(false);
   const [loadingAir, setLoadingAir] = useState(false);
   const [reply, setReply] = useState<{ source: string; text: string }>();
@@ -64,6 +67,7 @@ function App() {
     setPending(undefined);
     setReply(undefined);
     setCopied(false);
+    setVoiceTopic(undefined);
   }
 
   useEffect(() => {
@@ -71,6 +75,7 @@ function App() {
     fetch('/api/config', { signal: controller.signal }).then((response) => response.json()).then((data) => {
       setLiveAvailable(data.liveAir === true);
       setGeminiAvailable(data.gemini === true);
+      setVoiceAvailable(data.voice === true);
     }).catch(() => {});
     return () => controller.abort();
   }, []);
@@ -86,6 +91,7 @@ function App() {
 
   async function ask(topic: Topic) {
     const id = ++requestId.current;
+    setVoiceTopic(topic);
     const action = plan.find((item) => item.id === topic)!;
     if (air.source === 'google' || !geminiAvailable) {
       setReply({ source: 'rules', text: `${action.body} ${action.impact} ${action.alternative}` });
@@ -187,6 +193,8 @@ function App() {
         <div className="overline"><Sparkles size={16} /> PERSONAL GUIDANCE</div><h2 id="assistant-title">Ask Saans</h2>
         <p>{geminiAvailable && air.source === 'sample' ? 'Ask Gemini to explain a choice in your plan.' : 'Explore the choices in your current plan using Saans’s recommendation rules.'}</p>
         <div className="questions">{Object.entries(topics).map(([topic, question]) => <button className="secondary" key={topic} onClick={() => void ask(topic as Topic)} disabled={Boolean(pending) || loadingAir}>{question}</button>)}</div>
+        {voiceAvailable && air.source === 'sample' && !loadingAir && <VoiceReadout
+          key={JSON.stringify([area, profile, voiceTopic])} area={area} profile={profile} topic={voiceTopic ?? plan[0].id} />}
         <div aria-live="polite">{pending && <p>Preparing your explanation…</p>}{reply && <div className="reply"><strong>{reply.source === 'gemini' ? 'Explained by Gemini' : 'Rule-based explanation'}</strong><p>{reply.text}</p></div>}</div>
       </section>
       <section className="community"><div><h2>Share with your community</h2><p>Copy a simple checklist for neighbours or a school group.</p></div>

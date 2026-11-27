@@ -16,6 +16,10 @@ npm start            # serve the production build and API
 
 The sample experience runs without a key. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to try Gemini. Keep the key on the server. The default model is `gemini-3.1-flash-lite`; set `GEMINI_MODEL` to override it. Run `npm run check:gemini` from the repository root to verify a real provider response without printing the key. Restart the dev server after saving `.env`. If the service cannot respond, the answer is labeled as rule-based.
 
+## Vasudha voice playback
+
+Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data selected, open **Ask Saans** and choose **Listen to the recommendation with Vasudha**. The server derives the same recommendation shown in the plan and sends its script to [Gnani Timbre v3.0](https://docs.gnani.ai/api/TTS/tts-inference) in Indian English. Voice playback is available when the key is configured. For the public Vercel demo, add the key as a sensitive Production environment variable and redeploy.
+
 ## Judge walkthrough
 
 1. Open the New Delhi sample and scrub the outlook to compare hours. Toggle **2D view** to see the same readings without the skyline.
@@ -35,7 +39,7 @@ The sample experience runs without a key. Copy `.env.example` to `.env` and set 
 
 ### Vercel
 
-The included Vite configuration builds the dashboard into `dist` and routes the three `/api` endpoints to Node functions backed by the same Express app used locally. Link the checkout to a Vercel project, add `GEMINI_API_KEY` as a sensitive Production environment variable, set `SAANS_RELEASE_COMMIT` to the full Git commit SHA, and run `vercel deploy --prod`. Keep local `.env` files out of deployment uploads.
+The included Vite configuration builds the dashboard into `dist` and routes the `/api` endpoints to Node functions backed by the same Express app used locally. Link the checkout to a Vercel project, add `GEMINI_API_KEY` as a sensitive Production environment variable, set `SAANS_RELEASE_COMMIT` to the full Git commit SHA, and run `vercel deploy --prod`. Keep local `.env` files out of deployment uploads.
 
 ### Cloud Run
 
