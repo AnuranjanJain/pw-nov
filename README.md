@@ -41,10 +41,10 @@ For a billing-enabled project, create a Secret Manager secret named `saans-gemin
 gcloud run deploy saans --source=. --project=PROJECT_ID --region=asia-south1 \
   --service-account=saans-runtime@PROJECT_ID.iam.gserviceaccount.com \
   --allow-unauthenticated --min=0 --max=1 --cpu-throttling \
-  --update-env-vars=ENABLE_GOOGLE_AIR=false \
+  --update-env-vars="ENABLE_GOOGLE_AIR=false,SAANS_RELEASE_COMMIT=$(git rev-parse HEAD)" \
   --update-secrets=GEMINI_API_KEY=saans-gemini-api-key:latest
 ```
 
-The public preview should show a Gemini explanation for the sample using **Ask Saans**. Review the browser console and verify the rules fallback before submitting.
+The public preview should show a Gemini explanation for the sample using **Ask Saans**. Review the browser console and verify the rules fallback before submitting. Run `npm run check:release -- GITHUB_REPO_URL PUBLIC_PREVIEW_URL` to verify the published commit, branch count, repository size, and live Gemini response on the public preview.
 
 Publish only `main` in a public GitHub repository. Keep the tracked files and Git history below 10 MB, and exclude dependencies, build outputs, and local secrets. Include the public repository URL and preview URL as appropriate after confirming the official submission instructions.

@@ -8,7 +8,7 @@ import { defaults } from '../src/air.ts';
 test('the running API handles an unconfigured demo and rejects malformed requests', async (t) => {
   const server = spawn(process.execPath, ['server/index.ts'], {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', GEMINI_API_KEY: '', ENABLE_GOOGLE_AIR: 'false' },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', GEMINI_API_KEY: '', SAANS_RELEASE_COMMIT: '', ENABLE_GOOGLE_AIR: 'false' },
   });
   t.after(async () => {
     if (server.exitCode === null && server.signalCode === null) {

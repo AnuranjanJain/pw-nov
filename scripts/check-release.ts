@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { defaults } from '../src/air.ts';
+
+async function fetchOk(url: URL, options?: RequestInit) {
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(25_000) });
+  assert.ok(response.ok, `HTTP ${response.status} from ${url.origin}${url.pathname}`);
+  return response;
+}
+
+const [repositoryArg, previewArg] = process.argv.slice(2);
+try {
+  assert.ok(repositoryArg && previewArg, 'Usage: npm run check:release -- GITHUB_REPO_URL PUBLIC_PREVIEW_URL');
+  const repository = new URL(repositoryArg);
+  const preview = new URL(previewArg);
+  assert.equal(repository.origin, 'https://github.com');
+  assert.match(repository.pathname, /^\/[\w.-]+\/[\w.-]+\/?$/);
+  assert.equal(preview.protocol, 'https:', 'The judging preview must use HTTPS');
+
+  const github = `https://api.github.com/repos${repository.pathname.replace(/\/$|\.git$/g, '')}`;
+  const expectedCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const [repoResponse, branchesResponse] = await Promise.all([
+    fetchOk(new URL(github)),
+    fetchOk(new URL(`${github}/branches?per_page=2`)),
+  ]);
+  const repo = await repoResponse.json();
+  const branches = await branchesResponse.json();
+  assert.equal(repo.private, false, 'GitHub repository must be public');
+  assert.equal(repo.default_branch, 'main');
+  assert.ok(repo.size < 10_000, 'GitHub reports the repository at or above 10 MB');
+  assert.deepEqual(branches.map((branch: { name: string }) => branch.name), ['main'], 'GitHub must contain exactly one branch');
+  assert.equal(branches[0].commit.sha, expectedCommit, 'Public main must match the current local commit');
+  console.log(`Public main verified at ${expectedCommit.slice(0, 8)}. GitHub reports ${repo.size} KB.`);
+
+  const page = await fetchOk(new URL('/', preview));
+  assert.match(await page.text(), /Saans/);
+  const poster = await fetchOk(new URL('/delhi-dawn.webp', preview));
+  assert.match(poster.headers.get('content-type') ?? '', /^image\/webp/);
+  await poster.body?.cancel();
+  const config = await (await fetchOk(new URL('/api/config', preview))).json();
+  assert.equal(config.commit, expectedCommit, 'The public preview must report the released commit');
+  assert.equal(config.gemini, true, 'Gemini must be configured on the public preview');
+  const air = await (await fetchOk(new URL('/api/air?area=delhi&mode=sample', preview))).json();
+  assert.equal(air.source, 'sample');
+  const answer = await (await fetchOk(new URL('/api/explain', preview), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ area: 'delhi', profile: defaults, topic: 'outdoor' }),
+  })).json();
+  assert.equal(answer.source, 'gemini', 'The public preview returned the rules fallback');
+  assert.ok(typeof answer.text === 'string' && answer.text.trim());
+  console.log('Public preview served the sample scenario and a live Gemini answer.');
+} catch (error) {
+  console.error(error instanceof Error ? error.message : 'Release check failed');
+  process.exitCode = 1;
+}

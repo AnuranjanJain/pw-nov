@@ -37,6 +37,8 @@ const aiAllowed = limiter(20);
 const airAllowed = limiter(12);
 const mapsKey = process.env.ENABLE_GOOGLE_AIR === 'true' ? process.env.GOOGLE_MAPS_API_KEY : undefined;
 const geminiKey = process.env.GEMINI_API_KEY;
+const release = process.env.SAANS_RELEASE_COMMIT;
+const deployedCommit = release && /^[a-f0-9]{40}$/.test(release) ? release : undefined;
 
 async function loadAir(area: Area, mode: unknown) {
   if (mode !== 'live') return sampleAir(area);
@@ -46,7 +48,7 @@ async function loadAir(area: Area, mode: unknown) {
   return { ...sampleAir(area), fallback: true };
 }
 
-app.get('/api/config', (_req, res) => res.json({ liveAir: Boolean(mapsKey), gemini: Boolean(geminiKey) }));
+app.get('/api/config', (_req, res) => res.json({ liveAir: Boolean(mapsKey), gemini: Boolean(geminiKey), commit: deployedCommit }));
 app.get('/api/air', async (req, res) => {
   if (!isArea(req.query.area)) { res.status(400).json({ error: 'Unknown area' }); return; }
   res.json(await loadAir(req.query.area, req.query.mode));
