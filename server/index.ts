@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type ErrorRequestHandler } from 'express';
 import { areas, choices, makePlan, sampleAir, topics, type Area, type Profile, type Topic } from '../src/air.ts';
 import { explain, googleAir } from './providers.ts';
 
@@ -8,10 +8,10 @@ app.use((_req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
   next();
 });
-app.use('/api', express.json({ limit: '2kb' }), (_req, res, next) => {
+app.use('/api', (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
-});
+}, express.json({ limit: '2kb' }));
 
 function isArea(value: unknown): value is Area {
   return typeof value === 'string' && Object.hasOwn(areas, value);
@@ -46,7 +46,7 @@ async function loadAir(area: Area, mode: unknown) {
   return { ...sampleAir(area), fallback: true };
 }
 
-app.get('/api/config', (_req, res) => res.json({ liveAir: Boolean(mapsKey) }));
+app.get('/api/config', (_req, res) => res.json({ liveAir: Boolean(mapsKey), gemini: Boolean(geminiKey) }));
 app.get('/api/air', async (req, res) => {
   if (!isArea(req.query.area)) { res.status(400).json({ error: 'Unknown area' }); return; }
   res.json(await loadAir(req.query.area, req.query.mode));
@@ -61,6 +61,17 @@ app.post('/api/explain', async (req, res) => {
   res.json(await explain(action, topic, geminiKey && aiAllowed() ? geminiKey : undefined, process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite'));
 });
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown API endpoint' }));
+const apiError: ErrorRequestHandler = (error, _req, res, next) => {
+  if (res.headersSent) { next(error); return; }
+  if (error.type === 'entity.too.large') {
+    res.status(413).json({ error: 'Request body is too large' });
+  } else if (error.type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'Invalid JSON body' });
+  } else {
+    res.status(500).json({ error: 'Request could not be completed' });
+  }
+};
+app.use('/api', apiError);
 
 if (process.argv.includes('--dev')) {
   const { createServer } = await import('vite');
@@ -70,4 +81,7 @@ if (process.argv.includes('--dev')) {
   app.use(express.static('dist'));
 }
 const port = Number(process.env.PORT ?? 4173);
-app.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Saans listening on port ${port}`));
+const server = app.listen(port, process.env.HOST ?? '127.0.0.1', () => {
+  const address = server.address();
+  if (address && typeof address === 'object') console.log(`Saans listening on port ${address.port}`);
+});
