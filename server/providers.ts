@@ -41,7 +41,7 @@ export async function explain(action: Action, topic: Topic, key: string | undefi
   try {
     const response = await request(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
-      signal: AbortSignal.timeout(6500),
+      signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: 'Explain the supplied recommendation in two or three short sentences. Only paraphrase the supplied advice and its effects. Do not invent air data, time windows, medical advice, or quantified impacts.' }] },
         contents: [{ parts: [{ text: JSON.stringify({ question: topics[topic], action }) }] }],

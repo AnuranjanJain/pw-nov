@@ -97,7 +97,7 @@ function App() {
       const response = await fetch('/api/explain', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topic, area, profile }),
-        signal: AbortSignal.timeout(13000),
+        signal: AbortSignal.timeout(18000),
       });
       if (!response.ok) throw new Error('Explanation unavailable');
       const data = await response.json();

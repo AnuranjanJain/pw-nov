@@ -14,7 +14,7 @@ npm run build        # TypeScript checks and production frontend
 npm start            # serve the production build and API
 ```
 
-The sample experience runs without a key. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to try Gemini. Keep the key on the server. The default model is `gemini-3.1-flash-lite`; set `GEMINI_MODEL` to override it. If the service cannot respond, the answer is labeled as rule-based.
+The sample experience runs without a key. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to try Gemini. Keep the key on the server. The default model is `gemini-3.1-flash-lite`; set `GEMINI_MODEL` to override it. Run `npm run check:gemini` from the repository root to verify a real provider response without printing the key. Restart the dev server after saving `.env`. If the service cannot respond, the answer is labeled as rule-based.
 
 ## Judge walkthrough
 
