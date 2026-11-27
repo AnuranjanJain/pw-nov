@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bestWindow, category, defaults, makePlan, sampleAir, time } from '../src/air.ts';
+import { communityBrief, bestWindow, category, defaults, makePlan, sampleAir, time } from '../src/air.ts';
 import { explain, googleAir } from '../server/providers.ts';
 
 test('CPCB category boundaries and India-local date formatting', () => {
@@ -54,4 +54,14 @@ test('Gemini returns validated explanations and falls back on provider failures'
     return Response.json({ candidates: [{ content: { parts: [{ text: '{"text":"Exercise indoors while pollution is elevated."}' }] } }] });
   };
   assert.equal((await explain(action, 'outdoor', 'test', 'model', request)).source, 'gemini');
+});
+
+test('community brief includes the selected forecast without receiving household choices', () => {
+  const air = sampleAir('delhi');
+  const text = communityBrief('delhi', air, air.forecast[3]);
+  assert.match(text, /New Delhi · Sample scenario/);
+  assert.match(text, /India CPCB AQI 342/);
+  assert.match(text, /4:00 PM IST: AQI 237/);
+  assert.doesNotMatch(text, /sensitive|purifier|school pickup/);
+  assert.doesNotMatch(communityBrief('delhi', air), /Forecast for/);
 });

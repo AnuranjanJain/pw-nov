@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { speakWithVasudha } from '../server/voice.ts';
 
-const wav = Buffer.alloc(80);
-wav.write('RIFF');
-wav.write('WAVE', 8);
+const mp3 = Buffer.alloc(160);
+mp3.write('ID3');
 
-test('Vasudha uses Gnani’s documented Timbre voice and returns binary WAV', async () => {
+test('Vasudha uses Gnani’s documented Timbre voice and returns binary MP3', async () => {
   const request: typeof fetch = async (url, init) => {
     assert.equal(url, 'https://api.vachana.ai/api/v1/tts/inference');
     assert.equal(new Headers(init?.headers).get('X-API-Key-ID'), 'fake-key');
@@ -14,18 +13,18 @@ test('Vasudha uses Gnani’s documented Timbre voice and returns binary WAV', as
     assert.equal(input.model, 'timbre-v3.0');
     assert.equal(input.voice, 'Vasudha');
     assert.equal(input.language, 'en-IN');
-    assert.equal(input.audio_config.container, 'wav');
+    assert.equal(input.audio_config.container, 'mp3');
     assert.equal(input.text, 'Test recommendation.');
-    return new Response(wav, { headers: { 'Content-Type': 'audio/wav' } });
+    return new Response(mp3, { headers: { 'Content-Type': 'audio/mpeg' } });
   };
-  assert.deepEqual(await speakWithVasudha('Test recommendation.', 'fake-key', request), wav);
+  assert.deepEqual(await speakWithVasudha('Test recommendation.', 'fake-key', request), mp3);
 });
 
-test('rejects Gnani quota errors, non-audio, malformed WAV and oversized audio', async () => {
+test('rejects Gnani quota errors, non-audio, malformed MP3 and oversized audio', async () => {
   const call = (response: Response) => speakWithVasudha('Test recommendation.', 'fake-key', async () => response);
   await assert.rejects(call(new Response(null, { status: 429 })), /HTTP 429/);
-  await assert.rejects(call(Response.json({ error: 'fake' })), /did not return WAV/);
-  const headers = { 'Content-Type': 'audio/wav' };
-  await assert.rejects(call(new Response('not a WAV', { headers })), /invalid WAV/);
-  await assert.rejects(call(new Response(new Uint8Array(1_000_001), { headers })), /exceeds the demo limit/);
+  await assert.rejects(call(Response.json({ error: 'fake' })), /did not return MP3/);
+  const headers = { 'Content-Type': 'audio/mpeg' };
+  await assert.rejects(call(new Response('not an MP3', { headers })), /invalid MP3/);
+  await assert.rejects(call(new Response(new Uint8Array(400_001), { headers })), /exceeds the demo limit/);
 });

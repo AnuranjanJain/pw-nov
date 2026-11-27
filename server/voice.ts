@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 
-const maxAudioBytes = 1_000_000;
+const maxAudioBytes = 400_000;
 
 export async function speakWithVasudha(text: string, key: string, request = fetch): Promise<Buffer> {
   const response = await request('https://api.vachana.ai/api/v1/tts/inference', {
@@ -13,16 +13,16 @@ export async function speakWithVasudha(text: string, key: string, request = fetc
       voice: 'Vasudha',
       language: 'en-IN',
       text,
-      audio_config: { encoding: 'linear_pcm', container: 'wav', sample_rate: 16_000, num_channels: 1, sample_width: 2 },
+      audio_config: { container: 'mp3', bitrate: '64k', sample_rate: 24_000, num_channels: 1 },
     }),
   });
   if (!response.ok) throw new Error(`Gnani returned HTTP ${response.status}`);
 
   const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   const reader = response.body?.getReader();
-  if (!reader || !['audio/wav', 'audio/x-wav', 'audio/wave'].includes(type ?? '')) {
+  if (!reader || type !== 'audio/mpeg') {
     await reader?.cancel();
-    throw new Error('Gnani did not return WAV audio');
+    throw new Error('Gnani did not return MP3 audio');
   }
 
   const chunks: Uint8Array[] = [];
@@ -43,8 +43,10 @@ export async function speakWithVasudha(text: string, key: string, request = fetc
   }
 
   const audio = Buffer.concat(chunks, bytes);
-  if (audio.length <= 44 || audio.toString('ascii', 0, 4) !== 'RIFF' || audio.toString('ascii', 8, 12) !== 'WAVE') {
-    throw new Error('Gnani returned an invalid WAV file');
+  const hasId3 = audio.toString('ascii', 0, 3) === 'ID3';
+  const hasFrameSync = audio[0] === 0xff && (audio[1] & 0xe0) === 0xe0;
+  if (audio.length < 128 || (!hasId3 && !hasFrameSync)) {
+    throw new Error('Gnani returned an invalid MP3 file');
   }
   return audio;
 }

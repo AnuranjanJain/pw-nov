@@ -1,5 +1,7 @@
 # Saans
 
+[Try the public demo](https://pw-nov-saans.vercel.app/)
+
 Saans is a Delhi-NCR winter smog assistant for **Challenge 6 · Urban Air Quality Assistant**. It turns an outdoor air reading into a daily plan for households, with practical choices for activity, indoor air, and travel.
 
 ## Run locally
@@ -9,7 +11,7 @@ Requires Node.js 22.18+ and npm.
 ```sh
 npm ci
 npm run dev          # http://127.0.0.1:4173
-npm test             # rules and provider failure cases
+npm test             # rules, API, media budget, and provider failure cases
 npm run build        # TypeScript checks and production frontend
 npm start            # serve the production build and API
 ```
@@ -25,15 +27,27 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 1. Open the New Delhi sample and scrub the outlook to compare hours. Toggle **2D view** to see the same readings without the skyline.
 2. Under **Your plan for today**, select **Child or sensitive household**, then **Fixed school pickup** and **No purifier**. Watch the priorities and indoor alternative change.
 3. Open **Impact and alternatives**. Exposure reduction and avoided tailpipe emissions are distinct effects. Saans does not estimate health outcomes or citywide impacts.
-4. Use **Ask Saans** to explain a recommendation, then copy the community checklist. The checklist omits household selections.
+4. Use **Ask Saans** to explain a recommendation, then copy the community checklist. It includes the selected area, timestamp, and forecast but leaves out household selections.
 
 ## Approach and assumptions
 
 - `src/air.ts` contains the shared decision logic, area list, and synthetic sample scenarios dated 15 January 2025. The displayed index is India CPCB, where higher values indicate poorer air. The selected activity period informs which lower forecast reading is suggested. A fixed schedule preserves the trip, and a lower forecast is never described as safe.
-- `src/main.tsx` is the React interface. `server/` validates requests, derives recommendations, and calls Google services. Gemini sees a preset question and the selected advice. It does not select actions, alter readings, or receive a user's raw profile or identity.
+- `src/App.tsx` coordinates the dashboard. Separate components handle the opening film, forecast controls, daily plan, assistant, and community checklist. `src/air.ts` keeps the decisions reusable across the browser and server. `server/` validates requests and calls the configured providers. Gemini sees a preset question and the selected advice. It does not select actions, alter readings, or receive a user's raw profile or identity.
 - Optional live mode uses Google Maps Air Quality for the three fixed area centers. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible. Live readings are explained locally from the displayed data, while Gemini explains sample scenarios.
 - Air quality is a location-level estimate. Saans does not measure indoor air or estimate an individual's exposure. General guidance draws on [CPCB](https://airquality.cpcb.gov.in/AQI_India/), [WHO](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication), and the [EPA](https://www.epa.gov/indoor-air-quality-iaq/guide-air-cleaners-home).
 - The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. It is an illustration rather than footage of an observed pollution event.
+
+## Efficiency checks
+
+| Measure | First submission | Updated |
+| --- | ---: | ---: |
+| Opening video | 439,022 bytes | 201,072 bytes |
+| Mobile opening poster | 122,734 bytes | 22,980 bytes |
+| Film and poster on mobile | 561,756 bytes | 224,052 bytes |
+
+The page preloads a screen-sized poster. The film waits until it is visible and the browser can start it, pauses offscreen, and is skipped in reduced-motion or data-saving mode. A test enforces a 250 KB combined budget for the mobile opening assets. Vasudha returns a complete 64 kbps MP3 file in a single response. The same pickup recommendation produced an 86,784-byte MP3 in a live local check.
+
+Each active server instance coalesces concurrent requests for identical AI outputs and retains successful results for up to ten minutes. Gemini explanations and MP3 audio are bounded by item count, and audio is also bounded by size. Rules fallbacks and provider errors remain retryable. Cache hits use no provider quota. Optional live Google Maps Air Quality responses are outside this cache.
 
 ## Deploy and submit
 
@@ -55,6 +69,6 @@ gcloud run deploy saans --source=. --project=PROJECT_ID --region=asia-south1 \
   --update-secrets=GEMINI_API_KEY=saans-gemini-api-key:latest
 ```
 
-The public preview should show a Gemini explanation for the sample using **Ask Saans**. Review the browser console and verify the rules fallback before submitting. Run `npm run check:release -- GITHUB_REPO_URL PUBLIC_PREVIEW_URL` to verify the published commit, branch count, repository size, and live Gemini response on the public preview.
+The public preview should show a Gemini explanation for the sample using **Ask Saans**. Review the browser console and verify the rules fallback before submitting. Run `npm run check:release -- GITHUB_REPO_URL PUBLIC_PREVIEW_URL` to verify the published commit, branch count, repository size, and live Gemini and optional Vasudha responses on the public preview.
 
 Publish only `main` in a public GitHub repository. Keep the tracked files and Git history below 10 MB, and exclude dependencies, build outputs, and local secrets. Include the public repository URL and preview URL as appropriate after confirming the official submission instructions.

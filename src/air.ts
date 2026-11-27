@@ -37,6 +37,7 @@ export function category(aqi: number) {
 }
 
 const istTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+const istDate = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' });
 const istHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hourCycle: 'h23' });
 
 export function time(at: string) {
@@ -87,8 +88,25 @@ export function makePlan(profile: Profile, air: Air): Action[] {
     id: 'travel',
     title: profile.commute === 'Solo car' ? 'Swap one solo car trip' : profile.commute === 'Public transport' ? 'Keep the shared commute' : 'Adapt your active commute',
     body: profile.commute === 'Solo car' ? 'Try the Metro or a shared ride for one practical trip. If driving, switch off the engine when parked and safe to do so.' : profile.commute === 'Public transport' ? 'Use your usual transit route and wait away from idling vehicles if practical.' : polluted ? 'Consider transit for a long or strenuous trip while pollution is elevated.' : 'Choose quieter streets away from heavy traffic where practical.',
-    impact: 'Replacing a solo car trip can avoid that vehicle’s tailpipe emissions for the trip.',
+    impact: profile.commute === 'Solo car'
+      ? 'Taking transit instead of driving can remove one private car trip and its tailpipe emissions.'
+      : profile.commute === 'Public transport'
+        ? 'Sharing a ride uses fewer vehicles than making the same trips in separate cars.'
+        : 'Walking and cycling produce no direct tailpipe emissions. Reducing outdoor exertion can lower pollution exposure on an elevated day.',
     alternative: 'If the trip cannot change, combine errands where practical and avoid unnecessary idling.',
   } satisfies Action;
   return !fixed && polluted && sensitive ? [indoor, outdoor, travel] : [outdoor, indoor, travel];
+}
+
+export function communityBrief(area: Area, air: Air, selected?: Reading): string {
+  const { current } = air;
+  const day = istDate.format(new Date(current.at));
+  return [
+    `Saans · ${areas[area].name} · ${air.source === 'sample' ? 'Sample scenario' : 'Google Maps Air Quality'}`,
+    `${day}, ${time(current.at)} IST: India CPCB AQI ${current.aqi} (${category(current.aqi)}).`,
+    selected ? `Forecast for ${time(selected.at)} IST: AQI ${selected.aqi} (${category(selected.aqi)}). Recheck before heading out.` : '',
+    '• Where possible, move strenuous outdoor activities indoors when pollution is elevated.',
+    '• Reduce indoor smoke from candles and incense.',
+    '• Share a ride or use public transport where practical.',
+  ].filter(Boolean).join('\n');
 }

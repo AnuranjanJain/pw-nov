@@ -1,7 +1,8 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { areas, choices, makePlan, sampleAir, topics, type Area, type Profile, type Topic } from '../src/air.ts';
-import { explain, googleAir } from './providers.ts';
+import { explain, googleAir, type Explanation } from './providers.ts';
 import { speakWithVasudha } from './voice.ts';
+import { ProviderMemo } from './memo.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -37,6 +38,9 @@ function limiter(limit: number) {
 const aiAllowed = limiter(20);
 const airAllowed = limiter(12);
 const voiceAllowed = limiter(6);
+const explanations = new ProviderMemo<Explanation>(48, 10 * 60_000);
+const voices = new ProviderMemo<Buffer>(12, 10 * 60_000);
+class VoiceQuotaError extends Error {}
 const mapsKey = process.env.ENABLE_GOOGLE_AIR === 'true' ? process.env.GOOGLE_MAPS_API_KEY : undefined;
 const geminiKey = process.env.GEMINI_API_KEY;
 const gnaniKey = process.env.GNANI_API_KEY?.trim();
@@ -67,19 +71,32 @@ function sampleRecommendation(body: unknown) {
 app.post('/api/explain', async (req, res) => {
   const selection = sampleRecommendation(req.body);
   if (!selection) { res.status(400).json({ error: 'Invalid scenario, profile, or topic' }); return; }
-  res.json(await explain(selection.action, selection.topic, geminiKey && aiAllowed() ? geminiKey : undefined, process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite'));
+  const { action, topic } = selection;
+  const model = process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite';
+  const result = await explanations.get(
+    JSON.stringify([model, topic, action]),
+    () => explain(action, topic, geminiKey && aiAllowed() ? geminiKey : undefined, model),
+    (reply) => reply.source === 'gemini',
+  );
+  res.json(result);
 });
 app.post('/api/voice', async (req, res) => {
   const selection = sampleRecommendation(req.body);
   if (!selection) { res.status(400).json({ error: 'Invalid scenario, profile, or topic' }); return; }
   if (!gnaniKey) { res.status(503).json({ error: 'Voice playback is not configured' }); return; }
-  if (!voiceAllowed()) { res.status(429).json({ error: 'Voice playback is busy. Try again in a minute.' }); return; }
 
   try {
     const text = `Here is your sample air quality recommendation for ${areas[selection.area].name}. ${selection.action.body}`;
-    const audio = await speakWithVasudha(text, gnaniKey);
-    res.type('audio/wav').send(audio);
-  } catch {
+    const audio = await voices.get(text, () => {
+      if (!voiceAllowed()) throw new VoiceQuotaError();
+      return speakWithVasudha(text, gnaniKey);
+    });
+    res.type('audio/mpeg').send(audio);
+  } catch (error) {
+    if (error instanceof VoiceQuotaError) {
+      res.set('Retry-After', '60').status(429).json({ error: 'Voice playback is busy. Try again in a minute.' });
+      return;
+    }
     res.status(502).json({ error: 'Vasudha audio is temporarily unavailable.' });
   }
 });

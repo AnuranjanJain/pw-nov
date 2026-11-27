@@ -42,14 +42,23 @@ try {
   assert.equal(config.gemini, true, 'Gemini must be configured on the public preview');
   const air = await (await fetchOk(new URL('/api/air?area=delhi&mode=sample', preview))).json();
   assert.equal(air.source, 'sample');
-  const answer = await (await fetchOk(new URL('/api/explain', preview), {
+  const request: RequestInit = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ area: 'delhi', profile: defaults, topic: 'outdoor' }),
-  })).json();
+  };
+  const answer = await (await fetchOk(new URL('/api/explain', preview), request)).json();
   assert.equal(answer.source, 'gemini', 'The public preview returned the rules fallback');
   assert.ok(typeof answer.text === 'string' && answer.text.trim());
   console.log('Public preview served the sample scenario and a live Gemini answer.');
+
+  if (config.voice) {
+    const voice = await fetchOk(new URL('/api/voice', preview), request);
+    assert.match(voice.headers.get('content-type') ?? '', /^audio\/mpeg/);
+    const bytes = (await voice.arrayBuffer()).byteLength;
+    assert.ok(bytes > 128 && bytes < 400_000, 'Voice output must be a bounded audio file');
+    console.log(`Public Vasudha playback returned ${bytes} bytes of MP3 audio.`);
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Release check failed');
   process.exitCode = 1;

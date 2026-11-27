@@ -35,13 +35,15 @@ export async function googleAir(area: Area, key: string, now = Date.now(), reque
   return { current, forecast, source: 'google' };
 }
 
-export async function explain(action: Action, topic: Topic, key: string | undefined, model: string, request = fetch) {
-  const fallback = { source: 'rules', text: `${action.body} ${action.impact} ${action.alternative}` };
+export type Explanation = { source: 'rules' | 'gemini'; text: string };
+
+export async function explain(action: Action, topic: Topic, key: string | undefined, model: string, request = fetch): Promise<Explanation> {
+  const fallback: Explanation = { source: 'rules', text: `${action.body} ${action.impact} ${action.alternative}` };
   if (!key || !/^[a-z0-9.-]+$/i.test(model)) return fallback;
   try {
     const response = await request(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(15_000), redirect: 'error',
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: 'Explain the supplied recommendation in two or three short sentences. Only paraphrase the supplied advice and its effects. Do not invent air data, time windows, medical advice, or quantified impacts.' }] },
         contents: [{ parts: [{ text: JSON.stringify({ question: topics[topic], action }) }] }],

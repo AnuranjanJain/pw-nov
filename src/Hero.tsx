@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from 'react';
+import { CloudFog, Layers3, MapPin, Pause, Play } from 'lucide-react';
+import { category, time, type Air } from './air.ts';
+
+const date = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+});
+
+function Film() {
+  const frame = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [canAnimate, setCanAnimate] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [visibleTab, setVisibleTab] = useState(!document.hidden);
+  const [loaded, setLoaded] = useState(false);
+  const [pausedByUser, setPausedByUser] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const eligible = canAnimate && !failed;
+
+  useEffect(() => {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean } }).connection;
+    const update = () => setCanAnimate(!motion.matches && !connection?.saveData);
+    const updateVisibility = () => setVisibleTab(!document.hidden);
+    update();
+    motion.addEventListener('change', update);
+    connection?.addEventListener('change', update);
+    document.addEventListener('visibilitychange', updateVisibility);
+
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    if (frame.current) observer.observe(frame.current);
+
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener('change', update);
+      connection?.removeEventListener('change', update);
+      document.removeEventListener('visibilitychange', updateVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!eligible || !inView || !visibleTab || loaded) return;
+    const load = () => setLoaded(true);
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(load, { timeout: 900 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(load, 150);
+    return () => window.clearTimeout(id);
+  }, [eligible, inView, loaded, visibleTab]);
+
+  useEffect(() => {
+    const player = video.current;
+    if (!player) return;
+    if (inView && eligible && visibleTab && !pausedByUser) {
+      void player.play().catch(() => setPlaying(false));
+    } else {
+      player.pause();
+    }
+  }, [eligible, inView, loaded, pausedByUser, visibleTab]);
+
+  function togglePlayback() {
+    const player = video.current;
+    if (!player) return;
+    if (player.paused) {
+      setPausedByUser(false);
+      void player.play().catch(() => setPlaying(false));
+    } else {
+      setPausedByUser(true);
+      player.pause();
+    }
+  }
+
+  return (
+    <div ref={frame} className="film">
+      <picture>
+        <source media="(max-width: 620px)" srcSet="/delhi-dawn-mobile.webp" />
+        <img src="/delhi-dawn.webp" alt="" fetchPriority="high" />
+      </picture>
+      {eligible && loaded && (
+        <video
+          ref={video}
+          src="/delhi-dawn.mp4"
+          muted
+          loop
+          playsInline
+          preload="none"
+          aria-hidden="true"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onError={() => { setFailed(true); setPlaying(false); }}
+        />
+      )}
+      <div className="film-shade" />
+      {eligible && loaded && (
+        <button className="play" aria-label={playing ? 'Pause opening film' : 'Play opening film'} onClick={togglePlayback}>
+          {playing ? <Pause size={16} /> : <Play size={16} />}
+        </button>
+      )}
+      <span className="film-caption"><MapPin size={15} /> DELHI, INDIA · WINTER DAWN</span>
+    </div>
+  );
+}
+
+export function Hero({ air }: { air: Air }) {
+  const { current, source } = air;
+  return (
+    <section className="hero" aria-labelledby="hero-title">
+      <Film />
+      <div className="hero-content">
+        <div className="eyebrow"><span /> {source === 'google' ? 'GOOGLE MAPS · LIVE AIR DATA' : 'DELHI-NCR · SAMPLE SCENARIO'}</div>
+        <h1 id="hero-title">Plan around<br /> <em>the haze.</em></h1>
+        <p>Your air quality companion for clearer choices on Delhi’s smoggiest days.</p>
+        <a className="primary" href="#plan"><Layers3 size={18} /> Build my plan</a>
+      </div>
+      <div className="aqi glass" aria-live="polite">
+        <div className="aqi-top"><CloudFog size={19} /><span>{source === 'sample' ? 'SAMPLE OUTDOOR AQI' : 'CURRENT OUTDOOR AQI'}</span></div>
+        <div className="aqi-number">{current.aqi}</div>
+        <strong className="severity"><span />{category(current.aqi)}</strong>
+        <div className="aqi-footer"><span>India CPCB index</span>{current.pollutant && <span>{current.pollutant}</span>}</div>
+        <small>{date.format(new Date(current.at))} · {time(current.at)} IST</small>
+      </div>
+    </section>
+  );
+}
