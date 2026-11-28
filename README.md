@@ -1,8 +1,40 @@
-# Saans
+<div align="center">
+  <img src="docs/assets/saans-glow.gif" width="900" alt="Saans, the Delhi-NCR urban air quality assistant">
+  <p><strong>Plan around winter smog with advice that fits your household.</strong></p>
+  <p><a href="https://pw-nov-saans.vercel.app/"><strong>Open Saans</strong></a> · <a href="#video-walkthrough"><strong>Watch the walkthrough</strong></a> · <a href="#run-locally"><strong>Run locally</strong></a></p>
+</div>
 
-[Try the public demo](https://pw-nov-saans.vercel.app/)
+## Overview
 
-Saans is a Delhi-NCR winter smog assistant for **Challenge 6 · Urban Air Quality Assistant**. It turns an outdoor air reading into a daily plan for households, with practical choices for activity, indoor air, and travel.
+Saans is a Delhi-NCR winter smog assistant for **Challenge 6 · Urban Air Quality Assistant**. Enter a city or choose a sample. Saans helps you compare forecast hours, plan a fixed school pickup, reduce indoor smoke, and find public transport options.
+
+| Air outlook | Household plan | Ask Saans |
+| --- | --- | --- |
+| Compare hourly AQI, source, and timestamps. | Adapt advice for sensitive people, school schedules, transport, and purifier access. | Get a Gemini explanation or hear the sample recommendation read by Vasudha. |
+
+> [!IMPORTANT]
+> The public city search uses modeled **US AQI** from Open-Meteo and Copernicus CAMS. The three labeled sample scenarios use **India CPCB AQI**. Their numbers and categories should be interpreted on their own scales.
+
+## Video walkthrough
+
+[![Animated preview of the 56-second Saans walkthrough](docs/assets/demo-preview.gif)](https://pw-nov-saans.vercel.app/demo/)
+
+[Play the captioned video](https://pw-nov-saans.vercel.app/demo/) · [Download MP4](https://pw-nov-saans.vercel.app/demo/saans-walkthrough.mp4) · [Read the transcript](docs/walkthrough-transcript.md)
+
+The recording follows the Delhi sample from the forecast to a fixed school pickup, then demonstrates Gemini and Vasudha.
+
+## Screenshots
+
+| Live city search | A plan for a severe day |
+| --- | --- |
+| ![Mumbai model lookup with the US AQI and model time](docs/assets/live-city.webp) | ![Noida sample with fixed school pickup and no purifier recommendations](docs/assets/personalized-plan.webp) |
+
+<details>
+<summary>See Ask Saans with Gemini and Vasudha</summary>
+
+![Ask Saans panel showing the explanation and audio controls](docs/assets/assistant.webp)
+
+</details>
 
 ## Run locally
 
@@ -30,7 +62,7 @@ GOOGLE_MAPS_API_KEY=your_server_key
 ENABLE_GOOGLE_AIR=true
 ```
 
-In the key’s Google Cloud project, link an active billing account and enable both **Geocoding API** and **Air Quality API**. Restrict the server key to these APIs and set provider quotas. A browser-referrer-only key will not work for server requests. Restart locally or redeploy after setting the variables. Under **Search an Indian city**, enter a city such as `Mumbai` or `Mumbai, Maharashtra` and select **Get AQI**. The page displays the resolved city, India CPCB AQI, observation time, and forecast when available. An unrecognized city or unavailable reading leaves the previous view in place. The sample scenarios remain selectable. [Geocoding setup](https://developers.google.com/maps/documentation/geocoding/get-api-key) · [Air Quality billing](https://developers.google.com/maps/documentation/air-quality/usage-and-billing)
+In the key’s Google Cloud project, link an active billing account and enable both **Geocoding API** and **Air Quality API**. Restrict the server key to these APIs and set provider quotas. A browser-referrer-only key will not work for server requests. Restart locally or redeploy after setting the variables. Under **Search an Indian city**, enter a city such as `Mumbai` or `Mumbai, Maharashtra` and select **Get AQI**. The page displays the resolved city, the provider’s AQI scale and timestamp, and the forecast when available. An unrecognized city or unavailable reading leaves the previous view in place. The sample scenarios remain selectable. [Geocoding setup](https://developers.google.com/maps/documentation/geocoding/get-api-key) · [Air Quality billing](https://developers.google.com/maps/documentation/air-quality/usage-and-billing)
 
 ## Vasudha voice playback
 
@@ -46,11 +78,11 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 
 ## Approach and assumptions
 
-- `src/air.ts` contains the shared decision logic, area list, and synthetic sample scenarios dated 15 January 2025. The displayed index is India CPCB, where higher values indicate poorer air. The selected activity period informs which lower forecast reading is suggested. A fixed schedule preserves the trip, and a lower forecast is never described as safe.
+- `src/air.ts` contains the shared decision logic, area list, and synthetic sample scenarios dated 15 January 2025. The samples use India CPCB, where higher values indicate poorer air. The selected activity period informs which lower forecast reading is suggested. A fixed schedule preserves the trip, and a lower forecast is never described as safe.
 - `src/App.tsx` coordinates the dashboard. Separate components handle the opening film, forecast controls, daily plan, assistant, and community checklist. `src/air.ts` keeps the decisions reusable across the browser and server. `server/` validates requests and calls the configured providers. Gemini sees a preset question and the selected advice. It does not select actions, alter readings, or receive a user's raw profile or identity.
 - Optional live mode uses Google Maps Air Quality for a searched Indian city or one of the three preset areas. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible. Live readings are explained locally from the displayed data, while Gemini explains sample scenarios.
 - Air quality is a location-level estimate. Saans does not measure indoor air or estimate an individual's exposure. General guidance draws on [CPCB](https://airquality.cpcb.gov.in/AQI_India/), [WHO](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication), and the [EPA](https://www.epa.gov/indoor-air-quality-iaq/guide-air-cleaners-home).
-- The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. The same scene has six AQI illustrations. The hero picks one based on the current India CPCB category, even for other cities. These images are illustrative and do not show real-time visibility.
+- The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. The same scene has six AQI illustrations. The hero picks one based on the severity band for the current AQI scale, even for other cities. These images are illustrative and do not show real-time visibility.
 
 ## Google services and availability
 
@@ -62,9 +94,11 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 | Google Maps Air Quality API | Fetches current conditions and hourly forecasts in the India CPCB index | Optional. The app starts with a labeled sample even when live search is configured. |
 | Open-Meteo / Copernicus CAMS | Indian city search, modeled current US AQI, PM₂.₅, and six forecast hours when available | Enabled for the public noncommercial demo. The interface and shared checklist name the source and scale. |
 
-The sample flow, Open-Meteo lookup, and Google Maps transit links work with no keys. To enable live air data on another deployment, restrict the server key to the Air Quality API, set quotas, and confirm billing. Gemini and Gnani credentials stay on the server.
+The sample flow, Open-Meteo lookup, and Google Maps transit links work with no keys. To enable live air data on another deployment, restrict the server key to Geocoding and Air Quality, set quotas, and confirm billing. Gemini and Gnani credentials stay on the server.
 
 ## Verification and security
+
+The current release passed **30 unit and HTTP tests** and **7 Chromium walkthroughs**. The measured shared rules and server modules reached **98.9% line coverage** and **93.3% branch coverage**.
 
 Install the Playwright Chromium browser once, then run the browser suite. Set `CHROMIUM_EXECUTABLE` if using an existing Chrome or Chromium binary.
 
