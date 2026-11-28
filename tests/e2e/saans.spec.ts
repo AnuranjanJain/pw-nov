@@ -5,6 +5,9 @@ test('a severe day adapts to a fixed school pickup and offers a transit route', 
   await page.goto('/');
   await page.getByRole('combobox', { name: 'Choose area' }).selectOption('noida');
   await expect(page.getByText('Severe', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('.film img')).toHaveAttribute('src', '/aqi-backgrounds/severe.webp');
+  await expect(page.getByText('AQI ILLUSTRATION · SEVERE')).toBeVisible();
+  await expect(page.locator('.film video')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Move nonessential outdoor activity indoors' })).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Household' }).selectOption('Child or sensitive household');
@@ -121,6 +124,7 @@ test('city search updates AQI, forecast and transit while failed searches preser
   await search.click();
   await expect(page.locator('.aqi-location')).toHaveText('Mumbai, Maharashtra');
   await expect(page.locator('.aqi-number')).toHaveText('163');
+  await expect(page.locator('.film img')).toHaveAttribute('src', '/aqi-backgrounds/moderate.webp');
   await expect(page.getByText('Hourly forecast', { exact: true })).toBeVisible();
   const travel = page.getByRole('link', { name: /Plan a transit trip in Google Maps/ });
   await expect(travel).toHaveAttribute('href', /Mumbai%2C\+Maharashtra%2C\+India/);

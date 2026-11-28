@@ -48,7 +48,7 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 - `src/App.tsx` coordinates the dashboard. Separate components handle the opening film, forecast controls, daily plan, assistant, and community checklist. `src/air.ts` keeps the decisions reusable across the browser and server. `server/` validates requests and calls the configured providers. Gemini sees a preset question and the selected advice. It does not select actions, alter readings, or receive a user's raw profile or identity.
 - Optional live mode uses Google Maps Air Quality for a searched Indian city or one of the three preset areas. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible. Live readings are explained locally from the displayed data, while Gemini explains sample scenarios.
 - Air quality is a location-level estimate. Saans does not measure indoor air or estimate an individual's exposure. General guidance draws on [CPCB](https://airquality.cpcb.gov.in/AQI_India/), [WHO](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication), and the [EPA](https://www.epa.gov/indoor-air-quality-iaq/guide-air-cleaners-home).
-- The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. It is an illustration rather than footage of an observed pollution event.
+- The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. The same scene has six AQI illustrations. The hero picks one based on the current India CPCB category, even for other cities. These images are illustrative and do not show real-time visibility.
 
 ## Google services and availability
 
@@ -82,7 +82,7 @@ Production sends a restrictive Content Security Policy, blocks framing, and disa
 | Mobile opening poster | 122,734 bytes | 22,980 bytes |
 | Film and poster on mobile | 561,756 bytes | 224,052 bytes |
 
-The page preloads a screen-sized poster. The film waits until it is visible and the browser can start it, pauses offscreen, and is skipped in reduced-motion or data-saving mode. A test enforces a 250 KB combined budget for the mobile opening assets. Vasudha returns a complete 64 kbps MP3 file in a single response. The same pickup recommendation produced an 86,784-byte MP3 in a live local check.
+The page preloads a screen-sized poster for the default sample and fetches only the active background. The film is available for the default New Delhi sample. It waits until it is visible and the browser can start it, pauses offscreen, and is skipped in reduced-motion or data-saving mode. A test enforces a 250 KB combined budget for the mobile opening assets. Vasudha returns a complete 64 kbps MP3 file in a single response. The same pickup recommendation produced an 86,784-byte MP3 in a live local check.
 
 Each active server instance coalesces concurrent requests for identical AI outputs and retains successful results for up to ten minutes. Gemini explanations and MP3 audio are bounded by item count, and audio is also bounded by size. Rules fallbacks and provider errors remain retryable. Cache hits use no provider quota. Optional live Google Maps Air Quality responses are outside this cache.
 

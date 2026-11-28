@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CloudFog, Layers3, MapPin, Pause, Play } from 'lucide-react';
+import { CloudFog, Layers3, Pause, Play } from 'lucide-react';
 import { category, time, type Air } from './air.ts';
+import { aqiBackgrounds } from './aqi-background.ts';
 
 const date = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
@@ -8,7 +9,7 @@ const date = new Intl.DateTimeFormat('en-IN', {
   month: 'short',
 });
 
-function Film() {
+function Film({ band, intro }: { band: keyof typeof aqiBackgrounds; intro: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [canAnimate, setCanAnimate] = useState(false);
@@ -18,9 +19,11 @@ function Film() {
   const [pausedByUser, setPausedByUser] = useState(false);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const eligible = canAnimate && !failed;
+  const eligible = intro && canAnimate && !failed;
+  const background = aqiBackgrounds[band];
 
   useEffect(() => {
+    if (!intro) return;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean } }).connection;
     const update = () => setCanAnimate(!motion.matches && !connection?.saveData);
@@ -39,7 +42,7 @@ function Film() {
       connection?.removeEventListener('change', update);
       document.removeEventListener('visibilitychange', updateVisibility);
     };
-  }, []);
+  }, [intro]);
 
   useEffect(() => {
     if (!eligible || !inView || !visibleTab || loaded) return;
@@ -77,8 +80,8 @@ function Film() {
   return (
     <div ref={frame} className="film">
       <picture>
-        <source media="(max-width: 620px)" srcSet="/delhi-dawn-mobile.webp" />
-        <img src="/delhi-dawn.webp" alt="" fetchPriority="high" />
+        <source media="(max-width: 620px)" srcSet={background.mobile} />
+        <img src={background.desktop} alt="" fetchPriority="high" />
       </picture>
       {eligible && loaded && (
         <video
@@ -100,16 +103,18 @@ function Film() {
           {playing ? <Pause size={16} /> : <Play size={16} />}
         </button>
       )}
-      <span className="film-caption"><MapPin size={15} /> DELHI, INDIA · WINTER DAWN</span>
+      <span className="film-caption"><Layers3 size={15} /> AQI ILLUSTRATION · {band.toUpperCase()}</span>
     </div>
   );
 }
 
 export function Hero({ air, locationName }: { air: Air; locationName: string }) {
   const { current, source } = air;
+  const band = category(current.aqi);
+  const intro = source === 'sample' && locationName === 'New Delhi' && band === 'Very poor';
   return (
-    <section className="hero" aria-labelledby="hero-title">
-      <Film />
+    <section className="hero" data-aqi-band={band} aria-labelledby="hero-title">
+      <Film key={`${band}:${intro}`} band={band} intro={intro} />
       <div className="hero-content">
         <div className="eyebrow"><span /> {source === 'google' ? 'GOOGLE MAPS · LIVE AIR DATA' : 'DELHI-NCR · SAMPLE SCENARIO'}</div>
         <h1 id="hero-title">Plan around<br /> <em>the haze.</em></h1>
@@ -120,7 +125,7 @@ export function Hero({ air, locationName }: { air: Air; locationName: string }) 
         <div className="aqi-top"><CloudFog size={19} /><span>{source === 'sample' ? 'SAMPLE OUTDOOR AQI' : 'CURRENT OUTDOOR AQI'}</span></div>
         <p className="aqi-location">{locationName}</p>
         <div className="aqi-number">{current.aqi}</div>
-        <strong className="severity"><span />{category(current.aqi)}</strong>
+        <strong className="severity"><span />{band}</strong>
         <div className="aqi-footer"><span>India CPCB index</span>{current.pollutant && <span>{current.pollutant}</span>}</div>
         <small>{date.format(new Date(current.at))} · {time(current.at)} IST</small>
       </div>
