@@ -145,3 +145,66 @@ test('voice provider failures return a safe error and a retry can succeed', asyn
   assert.equal((await post('/api/voice', JSON.stringify(selection))).status, 200);
   assert.equal(calls, 2);
 });
+
+test('city search resolves an Indian locality and sends only its coordinates to Air Quality', async (t) => {
+  const lookups: string[] = [];
+  const { post } = await serve(t, {
+    env: { ENABLE_GOOGLE_AIR: 'true', GOOGLE_MAPS_API_KEY: 'server-test-key' },
+    request: async (input, init) => {
+      const url = new URL(String(input));
+      lookups.push(url.pathname);
+      if (url.hostname === 'maps.googleapis.com') {
+        assert.equal(url.searchParams.get('address'), 'Mumbai, Maharashtra');
+        assert.equal(url.searchParams.get('components'), 'country:IN');
+        return Response.json({ status: 'OK', results: [{
+          types: ['locality', 'political'],
+          address_components: [
+            { long_name: 'Mumbai', types: ['locality'] },
+            { long_name: 'Maharashtra', types: ['administrative_area_level_1'] },
+            { short_name: 'IN', types: ['country'] },
+          ],
+          geometry: { location: { lat: 19.07, lng: 72.88 } },
+        }] });
+      }
+
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.location, { latitude: 19.07, longitude: 72.88 });
+      assert.equal(new Headers(init?.headers).get('X-Goog-Api-Key'), 'server-test-key');
+      if (url.pathname.endsWith('forecast:lookup')) {
+        return Response.json({ hourlyForecasts: [{ dateTime: body.period.startTime, indexes: [{ code: 'ind_cpcb', aqi: 130 }] }] });
+      }
+      return Response.json({ dateTime: new Date().toISOString(), indexes: [{ code: 'ind_cpcb', aqi: 163 }] });
+    },
+  });
+  const response = await post('/api/city', JSON.stringify({ query: '  Mumbai,   Maharashtra ' }));
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.locationName, 'Mumbai, Maharashtra');
+  assert.equal(data.air.source, 'google');
+  assert.equal(data.air.current.aqi, 163);
+  assert.equal(data.air.forecast[0].aqi, 130);
+  assert.equal(lookups.length, 3);
+  assert.doesNotMatch(JSON.stringify(data), /server-test-key|latitude|longitude/);
+});
+
+test('invalid, non-Indian, and provider-denied searches make no Air Quality call', async (t) => {
+  let lookups = 0;
+  const { post } = await serve(t, {
+    env: { ENABLE_GOOGLE_AIR: 'true', GOOGLE_MAPS_API_KEY: 'server-test-key' },
+    request: async (input) => {
+      const url = new URL(String(input));
+      assert.equal(url.hostname, 'maps.googleapis.com');
+      if (++lookups === 1) return Response.json({ status: 'OK', results: [{
+        types: ['locality'],
+        address_components: [{ short_name: 'US', types: ['country'] }],
+      }] });
+      return Response.json({ status: 'REQUEST_DENIED', error_message: 'private provider diagnostic' });
+    },
+  });
+  assert.equal((await post('/api/city', JSON.stringify({ query: '12 Example Road' }))).status, 400);
+  assert.equal((await post('/api/city', JSON.stringify({ query: 'Cambridge' }))).status, 404);
+  const denied = await post('/api/city', JSON.stringify({ query: 'Mumbai' }));
+  assert.equal(denied.status, 503);
+  assert.doesNotMatch(await denied.text(), /private provider diagnostic/);
+  assert.equal(lookups, 2);
+});

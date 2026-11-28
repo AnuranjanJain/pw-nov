@@ -19,6 +19,17 @@ npm start            # serve the production build and API
 
 The sample experience runs without a key. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to try Gemini. Keep the key on the server. The default model is `gemini-3.1-flash-lite`; set `GEMINI_MODEL` to override it. Run `npm run check:gemini` from the repository root to verify a real provider response without printing the key. Restart the dev server after saving `.env`. If the service cannot respond, the answer is labeled as rule-based.
 
+## Search a city for live AQI
+
+In `.env` (or Vercel’s Production environment variables), set:
+
+```dotenv
+GOOGLE_MAPS_API_KEY=your_server_key
+ENABLE_GOOGLE_AIR=true
+```
+
+In the key’s Google Cloud project, link an active billing account and enable both **Geocoding API** and **Air Quality API**. Restrict the server key to these APIs and set provider quotas. A browser-referrer-only key will not work for server requests. Restart locally or redeploy after setting the variables. Under **Search an Indian city**, enter a city such as `Mumbai` or `Mumbai, Maharashtra` and select **Get AQI**. The page displays the resolved city, India CPCB AQI, observation time, and forecast when available. An unrecognized city or unavailable reading leaves the previous view in place. The sample scenarios remain selectable. [Geocoding setup](https://developers.google.com/maps/documentation/geocoding/get-api-key) · [Air Quality billing](https://developers.google.com/maps/documentation/air-quality/usage-and-billing)
+
 ## Vasudha voice playback
 
 Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data selected, open **Ask Saans** and choose **Listen to the recommendation with Vasudha**. The server derives the same recommendation shown in the plan and sends its script to [Gnani Timbre v3.0](https://docs.gnani.ai/api/TTS/tts-inference) in Indian English. Voice playback is available when the key is configured. For the public Vercel demo, add the key as a sensitive Production environment variable and redeploy.
@@ -35,7 +46,7 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 
 - `src/air.ts` contains the shared decision logic, area list, and synthetic sample scenarios dated 15 January 2025. The displayed index is India CPCB, where higher values indicate poorer air. The selected activity period informs which lower forecast reading is suggested. A fixed schedule preserves the trip, and a lower forecast is never described as safe.
 - `src/App.tsx` coordinates the dashboard. Separate components handle the opening film, forecast controls, daily plan, assistant, and community checklist. `src/air.ts` keeps the decisions reusable across the browser and server. `server/` validates requests and calls the configured providers. Gemini sees a preset question and the selected advice. It does not select actions, alter readings, or receive a user's raw profile or identity.
-- Optional live mode uses Google Maps Air Quality for the three fixed area centers. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible. Live readings are explained locally from the displayed data, while Gemini explains sample scenarios.
+- Optional live mode uses Google Maps Air Quality for a searched Indian city or one of the three preset areas. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible. Live readings are explained locally from the displayed data, while Gemini explains sample scenarios.
 - Air quality is a location-level estimate. Saans does not measure indoor air or estimate an individual's exposure. General guidance draws on [CPCB](https://airquality.cpcb.gov.in/AQI_India/), [WHO](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication), and the [EPA](https://www.epa.gov/indoor-air-quality-iaq/guide-air-cleaners-home).
 - The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. It is an illustration rather than footage of an observed pollution event.
 
@@ -45,7 +56,8 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 | --- | --- | --- |
 | Gemini Developer API | **Ask Saans** explains a server-selected recommendation | Live, with a rules fallback |
 | Google Maps URLs | **Greener travel** opens transit directions from the selected area | Enabled without a Maps key |
-| Google Maps Air Quality API | **Use live Google air data** fetches current conditions and hourly forecasts in the India CPCB index | Optional. The public demo keeps this disabled and uses labeled samples. |
+| Google Maps Geocoding API | Resolves a submitted Indian city to a city-centre location | Available when Maps is configured |
+| Google Maps Air Quality API | Fetches current conditions and hourly forecasts in the India CPCB index | Optional. The app starts with a labeled sample even when live search is configured. |
 
 The sample flow and Google Maps transit links work with no keys. To enable live air data on another deployment, restrict the server key to the Air Quality API, set quotas, and confirm billing. Gemini and Gnani credentials stay on the server.
 

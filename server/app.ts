@@ -1,7 +1,8 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { areas, sampleAir, type Area } from '../src/air.ts';
+import { cityQuery, geocodeCity, GeocodingError } from './geocode.ts';
 import { ProviderMemo } from './memo.ts';
-import { explain, googleAir, type Explanation } from './providers.ts';
+import { explain, googleAir, googleAirAt, type Explanation } from './providers.ts';
 import { securityHeaders } from './security.ts';
 import { isArea, sampleRecommendation } from './selection.ts';
 import { speakWithVasudha } from './voice.ts';
@@ -93,6 +94,32 @@ export function createApp({
   app.get('/api/air', async (req, res) => {
     if (!isArea(req.query.area)) { res.status(400).json({ error: 'Unknown area' }); return; }
     res.json(await loadAir(req.query.area, req.query.mode));
+  });
+
+  app.post('/api/city', async (req, res) => {
+    const query = cityQuery(req.body);
+    if (!query) { res.status(400).json({ error: 'Enter an Indian city name, optionally followed by its state.' }); return; }
+    if (!mapsKey) { res.status(503).json({ error: 'Live city search is not configured.' }); return; }
+    if (!airAllowed()) {
+      res.set('Retry-After', '60').status(429).json({ error: 'City search is busy. Try again in a minute.' });
+      return;
+    }
+
+    try {
+      const city = await geocodeCity(query, mapsKey, request);
+      if (!city) {
+        res.status(404).json({ error: 'No matching Indian city. Try the city name followed by its state.' });
+        return;
+      }
+      const air = await googleAirAt(city.coordinates, mapsKey, Date.now(), request);
+      res.json({ locationName: city.locationName, air });
+    } catch (error) {
+      if (error instanceof GeocodingError && error.code === 'configuration') {
+        res.status(503).json({ error: 'Google Maps access is unavailable. The existing view is unchanged.' });
+        return;
+      }
+      res.status(502).json({ error: 'Fresh AQI is unavailable for this city. The existing view is unchanged.' });
+    }
   });
 
   app.post('/api/explain', async (req, res) => {

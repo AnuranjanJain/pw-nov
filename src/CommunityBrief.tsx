@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { type Air, type Area, type Reading, communityBrief } from './air.ts';
+import { type Air, type Reading, communityBrief } from './air.ts';
 
-export function CommunityBrief({ area, air, selected }: { area: Area; air: Air; selected?: Reading }) {
+export function CommunityBrief({ locationName, air, selected }: { locationName: string; air: Air; selected?: Reading }) {
   const details = useRef<HTMLDetailsElement>(null);
   const [copied, setCopied] = useState(false);
-  const brief = communityBrief(area, air, selected);
+  const brief = communityBrief(locationName, air, selected);
 
   async function copy() {
     try {

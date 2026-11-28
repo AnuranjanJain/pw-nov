@@ -1,4 +1,5 @@
-import { areas, type Action, type Air, type Area, type Reading, type Topic, topics } from '../src/air.ts';
+import { areas, type Action, type LiveAir, type Area, type Reading, type Topic, topics } from '../src/air.ts';
+import type { Coordinates } from './geocode.ts';
 
 function readIndex(input: unknown): Reading | undefined {
   if (!input || typeof input !== 'object') return;
@@ -10,14 +11,18 @@ function readIndex(input: unknown): Reading | undefined {
   return { at: value.dateTime, aqi: index.aqi, pollutant: index.dominantPollutant ? pollutants[index.dominantPollutant] : undefined };
 }
 
-export async function googleAir(area: Area, key: string, now = Date.now(), request = fetch): Promise<Air> {
+export function googleAir(area: Area, key: string, now = Date.now(), request = fetch): Promise<LiveAir> {
   const { latitude, longitude } = areas[area];
-  const base = { location: { latitude, longitude }, universalAqi: false, extraComputations: ['LOCAL_AQI'] };
+  return googleAirAt({ latitude, longitude }, key, now, request);
+}
+
+export async function googleAirAt(location: Coordinates, key: string, now = Date.now(), request = fetch): Promise<LiveAir> {
+  const base = { location, universalAqi: false, extraComputations: ['LOCAL_AQI'] };
   const nextHour = (Math.floor(now / 3_600_000) + 1) * 3_600_000;
   async function lookup(endpoint: string, body: object) {
     const response = await request(`https://airquality.googleapis.com/v1/${endpoint}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(4500),
+      body: JSON.stringify(body), signal: AbortSignal.timeout(4500), redirect: 'error',
     });
     if (!response.ok) throw new Error('Air data unavailable');
     return response.json();

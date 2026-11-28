@@ -99,3 +99,39 @@ test('a generated explanation and its narrated recommendation remain accessible 
   await expect(audio).toHaveCount(0);
   await expect(page.getByText('Explained by Gemini', { exact: true })).toHaveCount(0);
 });
+
+test('city search updates AQI, forecast and transit while failed searches preserve the last view', async ({ page }) => {
+  await page.route('**/api/config', (route) => route.fulfill({ json: { liveAir: true, gemini: false, voice: false } }));
+  await page.route('**/api/city', (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query !== 'Mumbai') return route.fulfill({ status: 404, json: { error: 'No matching Indian city.' } });
+    return route.fulfill({ json: {
+      locationName: 'Mumbai, Maharashtra',
+      air: {
+        source: 'google',
+        current: { aqi: 163, at: '2026-11-28T08:00:00Z' },
+        forecast: [{ aqi: 132, at: '2026-11-28T09:00:00Z' }],
+      },
+    } });
+  });
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Search an Indian city' });
+  const search = page.getByRole('button', { name: 'Get AQI' });
+  await input.fill('Mumbai');
+  await search.click();
+  await expect(page.locator('.aqi-location')).toHaveText('Mumbai, Maharashtra');
+  await expect(page.locator('.aqi-number')).toHaveText('163');
+  await expect(page.getByText('Hourly forecast', { exact: true })).toBeVisible();
+  const travel = page.getByRole('link', { name: /Plan a transit trip in Google Maps/ });
+  await expect(travel).toHaveAttribute('href', /Mumbai%2C\+Maharashtra%2C\+India/);
+
+  await input.fill('Unknown City');
+  await search.click();
+  await expect(page.getByRole('status').filter({ hasText: 'No matching Indian city.' })).toBeVisible();
+  await expect(page.locator('.aqi-number')).toHaveText('163');
+  await page.getByRole('button', { name: 'Return to sample' }).click();
+  await expect(page.locator('.aqi-location')).toHaveText('New Delhi');
+  await expect(page.locator('.aqi-number')).toHaveText('342');
+  const audit = await new AxeBuilder({ page }).include('.city-search').withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(audit.violations).toEqual([]);
+});

@@ -105,7 +105,7 @@ function Film() {
   );
 }
 
-export function Hero({ air }: { air: Air }) {
+export function Hero({ air, locationName }: { air: Air; locationName: string }) {
   const { current, source } = air;
   return (
     <section className="hero" aria-labelledby="hero-title">
@@ -118,6 +118,7 @@ export function Hero({ air }: { air: Air }) {
       </div>
       <div className="aqi glass" aria-live="polite">
         <div className="aqi-top"><CloudFog size={19} /><span>{source === 'sample' ? 'SAMPLE OUTDOOR AQI' : 'CURRENT OUTDOOR AQI'}</span></div>
+        <p className="aqi-location">{locationName}</p>
         <div className="aqi-number">{current.aqi}</div>
         <strong className="severity"><span />{category(current.aqi)}</strong>
         <div className="aqi-footer"><span>India CPCB index</span>{current.pollutant && <span>{current.pollutant}</span>}</div>

@@ -5,7 +5,7 @@ import { securityHeaders } from '../server/security.ts';
 import { transitDirections } from '../src/transport.ts';
 
 test('transit directions go to Google Maps with the selected area and no household data', () => {
-  const url = new URL(transitDirections('gurugram'));
+  const url = new URL(transitDirections('Gurugram'));
   assert.equal(url.origin, 'https://www.google.com');
   assert.equal(url.pathname, '/maps/dir/');
   assert.deepEqual(Object.fromEntries(url.searchParams), {

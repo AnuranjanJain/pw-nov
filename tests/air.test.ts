@@ -58,12 +58,12 @@ test('Gemini returns validated explanations and falls back on provider failures'
 
 test('community brief includes the selected forecast without receiving household choices', () => {
   const air = sampleAir('delhi');
-  const text = communityBrief('delhi', air, air.forecast[3]);
+  const text = communityBrief('New Delhi', air, air.forecast[3]);
   assert.match(text, /New Delhi · Sample scenario/);
   assert.match(text, /India CPCB AQI 342/);
   assert.match(text, /4:00 PM IST: AQI 237/);
   assert.doesNotMatch(text, /sensitive|purifier|school pickup/);
-  assert.doesNotMatch(communityBrief('delhi', air), /Forecast for/);
+  assert.doesNotMatch(communityBrief('New Delhi', air), /Forecast for/);
 });
 
 test('the severe Noida scenario moves optional activity indoors while preserving fixed school pickup', () => {

@@ -6,6 +6,8 @@ export const areas = {
 export type Area = keyof typeof areas;
 export type Reading = { at: string; aqi: number; pollutant?: string };
 export type Air = { current: Reading; forecast: Reading[]; source: 'sample' | 'google'; fallback?: boolean };
+export type LiveAir = Air & { source: 'google' };
+export type CityAir = { locationName: string; air: LiveAir };
 export const choices = {
   household: ['Adults', 'Child or sensitive household'],
   schedule: ['Flexible activity', 'Fixed school pickup'],
@@ -103,11 +105,11 @@ export function makePlan(profile: Profile, air: Air): Action[] {
   return !fixed && polluted && sensitive ? [indoor, outdoor, travel] : [outdoor, indoor, travel];
 }
 
-export function communityBrief(area: Area, air: Air, selected?: Reading): string {
+export function communityBrief(locationName: string, air: Air, selected?: Reading): string {
   const { current } = air;
   const day = istDate.format(new Date(current.at));
   return [
-    `Saans · ${areas[area].name} · ${air.source === 'sample' ? 'Sample scenario' : 'Google Maps Air Quality'}`,
+    `Saans · ${locationName} · ${air.source === 'sample' ? 'Sample scenario' : 'Google Maps Air Quality'}`,
     `${day}, ${time(current.at)} IST: India CPCB AQI ${current.aqi} (${category(current.aqi)}).`,
     selected ? `Forecast for ${time(selected.at)} IST: AQI ${selected.aqi} (${category(selected.aqi)}). Recheck before heading out.` : '',
     '• Where possible, move strenuous outdoor activities indoors when pollution is elevated.',
