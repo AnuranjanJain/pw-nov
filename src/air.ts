@@ -4,9 +4,10 @@ export const areas = {
   gurugram: { name: 'Gurugram', latitude: 28.4595, longitude: 77.0266, values: [278, 290, 258, 229, 207, 249, 283] },
 } as const;
 export type Area = keyof typeof areas;
-export type Reading = { at: string; aqi: number; pollutant?: string };
-export type Air = { current: Reading; forecast: Reading[]; source: 'sample' | 'google'; fallback?: boolean };
-export type LiveAir = Air & { source: 'google' };
+export type Reading = { at: string; aqi: number; pollutant?: string; pm25?: number };
+export type AirSource = 'sample' | 'google' | 'open-meteo';
+export type Air = { current: Reading; forecast: Reading[]; source: AirSource; fallback?: boolean };
+export type LiveAir = Air & { source: Exclude<AirSource, 'sample'> };
 export type CityAir = { locationName: string; air: LiveAir };
 export const choices = {
   household: ['Adults', 'Child or sensitive household'],
@@ -29,13 +30,32 @@ export function sampleAir(area: Area): Air {
   };
 }
 
+const indiaLabels = ['Good', 'Satisfactory', 'Moderate', 'Poor', 'Very poor', 'Severe'] as const;
+const usLabels = ['Good', 'Moderate', 'Unhealthy for sensitive groups', 'Unhealthy', 'Very unhealthy', 'Hazardous'] as const;
+const indiaLimits = [50, 100, 200, 300, 400];
+const usLimits = [50, 100, 150, 200, 300];
+
+export function riskBand(aqi: number, source: AirSource = 'sample') {
+  const limits = source === 'open-meteo' ? usLimits : indiaLimits;
+  const band = limits.findIndex((limit) => aqi <= limit);
+  return band < 0 ? 5 : band;
+}
+
 export function category(aqi: number) {
-  if (aqi <= 50) return 'Good';
-  if (aqi <= 100) return 'Satisfactory';
-  if (aqi <= 200) return 'Moderate';
-  if (aqi <= 300) return 'Poor';
-  if (aqi <= 400) return 'Very poor';
-  return 'Severe';
+  return indiaLabels[riskBand(aqi)];
+}
+
+export function categoryForSource(aqi: number, source: AirSource) {
+  const labels = source === 'open-meteo' ? usLabels : indiaLabels;
+  return labels[riskBand(aqi, source)];
+}
+
+export function illustrationBand(aqi: number, source: AirSource) {
+  return indiaLabels[riskBand(aqi, source)];
+}
+
+export function indexName(source: AirSource) {
+  return source === 'open-meteo' ? 'US AQI' : 'India CPCB AQI';
 }
 
 const istTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -57,8 +77,9 @@ export type Action = { id: Topic; title: string; body: string; impact: string; a
 export function makePlan(profile: Profile, air: Air): Action[] {
   const sensitive = profile.household !== 'Adults';
   const fixed = profile.schedule === 'Fixed school pickup';
-  const severe = air.current.aqi > 400;
-  const polluted = air.current.aqi > 200 || (sensitive && air.current.aqi > 100);
+  const readingBand = riskBand(air.current.aqi, air.source);
+  const severe = readingBand === 5;
+  const polluted = readingBand >= 3 || (sensitive && readingBand >= 2);
   const periodStart = { Morning: 6, Afternoon: 12, Evening: 17 }[profile.activity];
   const periodEnd = { Morning: 12, Afternoon: 17, Evening: 22 }[profile.activity];
   const inPeriod = air.forecast.filter((reading) => {
@@ -94,7 +115,7 @@ export function makePlan(profile: Profile, air: Air): Action[] {
   const travel = {
     id: 'travel',
     title: profile.commute === 'Solo car' ? 'Swap one solo car trip' : profile.commute === 'Public transport' ? 'Keep the shared commute' : 'Adapt your active commute',
-    body: profile.commute === 'Solo car' ? 'Try the Metro or a shared ride for one practical trip. If driving, switch off the engine when parked and safe to do so.' : profile.commute === 'Public transport' ? 'Use your usual transit route and wait away from idling vehicles if practical.' : polluted ? 'Consider transit for a long or strenuous trip while pollution is elevated.' : 'Choose quieter streets away from heavy traffic where practical.',
+    body: profile.commute === 'Solo car' ? 'Try a bus, the Metro where available, or a shared ride for one practical trip. If driving, switch off the engine when parked and safe to do so.' : profile.commute === 'Public transport' ? 'Use your usual transit route and wait away from idling vehicles if practical.' : polluted ? 'Consider transit for a long or strenuous trip while pollution is elevated.' : 'Choose quieter streets away from heavy traffic where practical.',
     impact: profile.commute === 'Solo car'
       ? 'Taking transit instead of driving can remove one private car trip and its tailpipe emissions.'
       : profile.commute === 'Public transport'
@@ -108,10 +129,12 @@ export function makePlan(profile: Profile, air: Air): Action[] {
 export function communityBrief(locationName: string, air: Air, selected?: Reading): string {
   const { current } = air;
   const day = istDate.format(new Date(current.at));
+  const source = { sample: 'Sample scenario', google: 'Google Maps Air Quality', 'open-meteo': 'Model estimate' }[air.source];
   return [
-    `Saans · ${locationName} · ${air.source === 'sample' ? 'Sample scenario' : 'Google Maps Air Quality'}`,
-    `${day}, ${time(current.at)} IST: India CPCB AQI ${current.aqi} (${category(current.aqi)}).`,
-    selected ? `Forecast for ${time(selected.at)} IST: AQI ${selected.aqi} (${category(selected.aqi)}). Recheck before heading out.` : '',
+    `Saans · ${locationName} · ${source}`,
+    `${day}, ${time(current.at)} IST: ${indexName(air.source)} ${current.aqi} (${categoryForSource(current.aqi, air.source)}).`,
+    selected ? `Forecast for ${time(selected.at)} IST: AQI ${selected.aqi} (${categoryForSource(selected.aqi, air.source)}). Recheck before heading out.` : '',
+    air.source === 'open-meteo' ? 'Model estimate from Open-Meteo and Copernicus CAMS. Location data from GeoNames.' : '',
     '• Where possible, move strenuous outdoor activities indoors when pollution is elevated.',
     '• Reduce indoor smoke from candles and incense.',
     '• Share a ride or use public transport where practical.',

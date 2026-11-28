@@ -20,9 +20,11 @@ try {
 
   const github = `https://api.github.com/repos${repository.pathname.replace(/\/$|\.git$/g, '')}`;
   const expectedCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const githubRequest = process.env.GH_TOKEN
+    ? { headers: { Authorization: `Bearer ${process.env.GH_TOKEN}` } } : undefined;
   const [repoResponse, branchesResponse] = await Promise.all([
-    fetchOk(new URL(github)),
-    fetchOk(new URL(`${github}/branches?per_page=2`)),
+    fetchOk(new URL(github), githubRequest),
+    fetchOk(new URL(`${github}/branches?per_page=2`), githubRequest),
   ]);
   const repo = await repoResponse.json();
   const branches = await branchesResponse.json();
@@ -46,6 +48,18 @@ try {
   assert.equal(config.gemini, true, 'Gemini must be configured on the public preview');
   const air = await (await fetchOk(new URL('/api/air?area=delhi&mode=sample', preview))).json();
   assert.equal(air.source, 'sample');
+  if (config.liveProvider === 'open-meteo') {
+    const city = await (await fetchOk(new URL('/api/city', preview), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mumbai, Maharashtra' }),
+    })).json();
+    assert.match(city.locationName, /^Mumbai/);
+    assert.equal(city.air.source, 'open-meteo');
+    assert.ok(Number.isInteger(city.air.current.aqi));
+    assert.ok(Number.isFinite(Date.parse(city.air.current.at)));
+    console.log(`Public live city search returned modeled US AQI for ${city.locationName}.`);
+  }
   const request: RequestInit = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

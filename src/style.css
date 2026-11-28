@@ -130,3 +130,7 @@ summary{cursor:pointer;color:#d3e8cc;font-weight:600}
 .city-search-status{margin:7px 0 0;color:var(--muted);font-size:.85rem}
 .city-search-status:empty{margin:0}
 .aqi-location{margin:6px 0 0;overflow-wrap:anywhere}
+
+.air-attribution{margin-top:12px;color:var(--muted);font-size:.9rem;line-height:1.55}
+
+.film-caption{max-width:calc(100% - 30px);text-align:right}

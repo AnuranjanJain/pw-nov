@@ -8,7 +8,7 @@ import { DailyPlan } from './DailyPlan.tsx';
 import { Forecast } from './Forecast.tsx';
 import { Hero } from './Hero.tsx';
 
-type Features = { liveAir: boolean; gemini: boolean; voice: boolean };
+type Features = { liveAir: boolean; liveProvider?: 'google' | 'open-meteo'; gemini: boolean; voice: boolean };
 
 export function App() {
   const [area, setArea] = useState<Area>('delhi');
@@ -40,7 +40,12 @@ export function App() {
         if (!response.ok) return;
         const data = await response.json();
         if (!controller.signal.aborted) {
-          setFeatures({ liveAir: data.liveAir === true, gemini: data.gemini === true, voice: data.voice === true });
+          setFeatures({
+            liveAir: data.liveAir === true,
+            liveProvider: data.liveProvider === 'open-meteo' || data.liveProvider === 'google' ? data.liveProvider : undefined,
+            gemini: data.gemini === true,
+            voice: data.voice === true,
+          });
         }
       } catch {
         // Sample data, text recommendations, and the forecast work without the server.
@@ -113,11 +118,18 @@ export function App() {
               const shouldUseLive = event.currentTarget.checked;
               setLive(shouldUseLive);
               showSample(area, shouldUseLive);
-            }} /> Use live Google air data</label>
+            }} /> {features.liveProvider === 'open-meteo' ? 'Use latest modeled air data' : 'Use live Google air data'}</label>
             <span role="status">
-              {loadingAir ? 'Loading live air data…' : air.fallback ? 'Live air data unavailable. Showing sample data.' : air.source === 'google' ? 'Air quality data by Google Maps' : ''}
+              {loadingAir ? 'Loading live air data…' : air.fallback ? 'Live air data unavailable. Showing sample data.' : air.source === 'google' ? 'Air quality data by Google Maps' : air.source === 'open-meteo' ? 'Showing the latest city model estimate.' : ''}
             </span>
           </div>
+        )}
+        {air.source === 'open-meteo' && (
+          <p className="air-attribution">
+            City-centre model estimate. Location by <a href="https://www.geonames.org/">GeoNames</a>. Air data by{' '}
+            <a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo</a> and{' '}
+            <a href="https://atmosphere.copernicus.eu/">Copernicus CAMS</a>.
+          </p>
         )}
         <Forecast air={air} hour={hour} onHourChange={setHour} />
         <DailyPlan locationName={locationName} profile={profile} actions={actions} onProfileChange={setProfile} />

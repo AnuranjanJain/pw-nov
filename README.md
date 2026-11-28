@@ -21,7 +21,9 @@ The sample experience runs without a key. Copy `.env.example` to `.env` and set 
 
 ## Search a city for live AQI
 
-In `.env` (or Vercel’s Production environment variables), set:
+The public demo uses [Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) and Copernicus CAMS for current model estimates and hourly forecasts. Searches are limited to Indian towns and cities, with location data from [GeoNames](https://www.geonames.org/). The model reports **US AQI** and can cover an area much larger than a neighbourhood. The initial demo and the optional Google air provider use **India CPCB AQI**. Saans uses the category thresholds appropriate to each scale.
+
+To run the noncommercial model demo locally, set `ENABLE_OPEN_METEO=true` and leave `ENABLE_GOOGLE_AIR=false`. A configured Google provider takes precedence. To use Google instead, in `.env` (or Vercel’s Production environment variables), set:
 
 ```dotenv
 GOOGLE_MAPS_API_KEY=your_server_key
@@ -58,8 +60,9 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 | Google Maps URLs | **Greener travel** opens transit directions from the selected area | Enabled without a Maps key |
 | Google Maps Geocoding API | Resolves a submitted Indian city to a city-centre location | Available when Maps is configured |
 | Google Maps Air Quality API | Fetches current conditions and hourly forecasts in the India CPCB index | Optional. The app starts with a labeled sample even when live search is configured. |
+| Open-Meteo / Copernicus CAMS | Indian city search, modeled current US AQI, PM₂.₅, and six forecast hours when available | Enabled for the public noncommercial demo. The interface and shared checklist name the source and scale. |
 
-The sample flow and Google Maps transit links work with no keys. To enable live air data on another deployment, restrict the server key to the Air Quality API, set quotas, and confirm billing. Gemini and Gnani credentials stay on the server.
+The sample flow, Open-Meteo lookup, and Google Maps transit links work with no keys. To enable live air data on another deployment, restrict the server key to the Air Quality API, set quotas, and confirm billing. Gemini and Gnani credentials stay on the server.
 
 ## Verification and security
 
@@ -70,7 +73,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser tests cover severe smog, fixed pickup, provider outage fallback, spoken recommendations, keyboard navigation, reduced motion, and axe WCAG A/AA checks. The HTTP tests check stale and fresh Maps data, duplicate Gemini requests, voice rate limits, and malformed or cross-site requests. The Vercel release check verifies the public commit, security headers, and live provider outputs.
+The browser tests cover severe smog, fixed pickup, provider outage fallback, spoken recommendations, keyboard navigation, reduced motion, and axe WCAG A/AA checks. The HTTP tests check stale and fresh Maps data, duplicate Gemini requests, voice rate limits, and malformed or cross-site requests. Every Vercel build runs the automated backend and rules suite with 95% line and 80% branch coverage gates. The public release check verifies the deployed commit, security headers, and live provider outputs.
 
 Production sends a restrictive Content Security Policy, blocks framing, and disables browser access to the camera, microphone, and geolocation. Paid endpoints accept only JSON containing the app’s known choices. Shared results are stored in bounded per-instance memory. There are no accounts or stored user profiles.
 
@@ -84,13 +87,13 @@ Production sends a restrictive Content Security Policy, blocks framing, and disa
 
 The page preloads a screen-sized poster for the default sample and fetches only the active background. The film is available for the default New Delhi sample. It waits until it is visible and the browser can start it, pauses offscreen, and is skipped in reduced-motion or data-saving mode. A test enforces a 250 KB combined budget for the mobile opening assets. Vasudha returns a complete 64 kbps MP3 file in a single response. The same pickup recommendation produced an 86,784-byte MP3 in a live local check.
 
-Each active server instance coalesces concurrent requests for identical AI outputs and retains successful results for up to ten minutes. Gemini explanations and MP3 audio are bounded by item count, and audio is also bounded by size. Rules fallbacks and provider errors remain retryable. Cache hits use no provider quota. Optional live Google Maps Air Quality responses are outside this cache.
+Each active server instance coalesces concurrent requests for identical AI outputs and retains successful results for up to ten minutes. Gemini explanations and MP3 audio are bounded by item count, and audio is also bounded by size. Rules fallbacks and provider errors remain retryable. Cache hits use no provider quota. Optional Google Maps Air Quality responses are outside this cache. Successful open-data estimates are reused for five minutes on each instance; stale and failed results are never stored.
 
 ## Deploy and submit
 
 ### Vercel
 
-The included Vite configuration builds the dashboard into `dist` and routes the `/api` endpoints to Node functions backed by the same Express app used locally. Link the checkout to a Vercel project, add `GEMINI_API_KEY` as a sensitive Production environment variable, set `SAANS_RELEASE_COMMIT` to the full Git commit SHA, and run `vercel deploy --prod`. Keep local `.env` files out of deployment uploads.
+The included Vite configuration builds the dashboard into `dist` and routes the `/api` endpoints to Node functions backed by the same Express app used locally. Link the checkout to a Vercel project, add `GEMINI_API_KEY` as a sensitive Production environment variable, set `ENABLE_OPEN_METEO=true` for the noncommercial model demo, set `SAANS_RELEASE_COMMIT` to the full Git commit SHA, and run `vercel deploy --prod`. Keep local `.env` files out of deployment uploads.
 
 ### Cloud Run
 

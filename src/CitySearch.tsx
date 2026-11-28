@@ -4,17 +4,18 @@ import type { CityAir, Reading } from './air.ts';
 
 function isReading(value: unknown): value is Reading {
   if (!value || typeof value !== 'object') return false;
-  const { at, aqi, pollutant } = value as Partial<Reading>;
+  const { at, aqi, pollutant, pm25 } = value as Partial<Reading>;
   return typeof at === 'string' && Number.isFinite(Date.parse(at))
     && typeof aqi === 'number' && Number.isInteger(aqi) && aqi >= 0 && aqi <= 500
-    && (pollutant === undefined || typeof pollutant === 'string');
+    && (pollutant === undefined || typeof pollutant === 'string')
+    && (pm25 === undefined || (typeof pm25 === 'number' && Number.isFinite(pm25) && pm25 >= 0));
 }
 
 function isCityAir(value: unknown): value is CityAir {
   if (!value || typeof value !== 'object') return false;
   const { locationName, air } = value as Partial<CityAir>;
   return typeof locationName === 'string' && Boolean(locationName.trim())
-    && air?.source === 'google' && isReading(air.current)
+    && (air?.source === 'google' || air?.source === 'open-meteo') && isReading(air.current)
     && Array.isArray(air.forecast) && air.forecast.every(isReading);
 }
 
@@ -53,7 +54,9 @@ export function CitySearch({ onResult }: { onResult: (result: CityAir) => void }
         setStatus(typeof error === 'string' ? error : 'Live AQI is unavailable. The existing view is unchanged.');
       } else if (isCityAir(data)) {
         onResult(data);
-        setStatus(`Live AQI for ${data.locationName}. Location and air data by Google Maps.`);
+        setStatus(data.air.source === 'open-meteo'
+          ? `Latest modeled US AQI for ${data.locationName}.`
+          : `Live CPCB AQI for ${data.locationName}. Location and air data by Google Maps.`);
       } else {
         setStatus('Live AQI is unavailable. The existing view is unchanged.');
       }

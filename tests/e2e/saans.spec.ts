@@ -139,3 +139,29 @@ test('city search updates AQI, forecast and transit while failed searches preser
   const audit = await new AxeBuilder({ page }).include('.city-search').withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(audit.violations).toEqual([]);
 });
+
+test('modeled city AQI shows its US scale, source, and matching artwork on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/config', (route) => route.fulfill({ json: { liveAir: true, liveProvider: 'open-meteo', gemini: false, voice: false } }));
+  await page.route('**/api/city', (route) => route.fulfill({ json: {
+    locationName: 'Mumbai, Maharashtra',
+    air: {
+      source: 'open-meteo',
+      current: { aqi: 151, at: '2026-11-28T08:00:00Z', pm25: 64.5 },
+      forecast: [{ aqi: 145, at: '2026-11-28T09:00:00Z' }],
+    },
+  } }));
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Search an Indian city' }).fill('Mumbai');
+  await page.getByRole('button', { name: 'Get AQI' }).click();
+  await expect(page.locator('.aqi-number')).toHaveText('151');
+  await expect(page.locator('.aqi-footer')).toContainText('US AQI');
+  await expect(page.locator('.aqi .severity')).toHaveText('Unhealthy');
+  await expect(page.locator('.aqi')).toContainText('PM₂.₅: 64.5 µg/m³');
+  await expect(page.locator('.film img')).toHaveAttribute('src', '/aqi-backgrounds/poor.webp');
+  await expect(page.getByRole('link', { name: 'Copernicus CAMS' })).toBeVisible();
+  await expect(page.locator('.community pre')).toContainText('Open-Meteo and Copernicus CAMS');
+  const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(audit.violations.map(({ id }) => id)).toEqual([]);
+});

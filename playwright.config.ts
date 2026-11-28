@@ -16,6 +16,6 @@ export default defineConfig({
   webServer: {
     command: 'npm start',
     url: baseURL,
-    env: { PORT: String(port), GEMINI_API_KEY: '', GNANI_API_KEY: '', ENABLE_GOOGLE_AIR: 'false' },
+    env: { PORT: String(port), GEMINI_API_KEY: '', GNANI_API_KEY: '', ENABLE_GOOGLE_AIR: 'false', ENABLE_OPEN_METEO: 'false' },
   },
 });

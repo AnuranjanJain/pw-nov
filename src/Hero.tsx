@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CloudFog, Layers3, Pause, Play } from 'lucide-react';
-import { category, time, type Air } from './air.ts';
+import { categoryForSource, illustrationBand, indexName, time, type Air } from './air.ts';
 import { aqiBackgrounds } from './aqi-background.ts';
 
 const date = new Intl.DateTimeFormat('en-IN', {
@@ -9,7 +9,7 @@ const date = new Intl.DateTimeFormat('en-IN', {
   month: 'short',
 });
 
-function Film({ band, intro }: { band: keyof typeof aqiBackgrounds; intro: boolean }) {
+function Film({ band, label, intro }: { band: keyof typeof aqiBackgrounds; label: string; intro: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [canAnimate, setCanAnimate] = useState(false);
@@ -103,31 +103,38 @@ function Film({ band, intro }: { band: keyof typeof aqiBackgrounds; intro: boole
           {playing ? <Pause size={16} /> : <Play size={16} />}
         </button>
       )}
-      <span className="film-caption"><Layers3 size={15} /> AQI ILLUSTRATION · {band.toUpperCase()}</span>
+      <span className="film-caption"><Layers3 size={15} /> AQI ILLUSTRATION · {label.toUpperCase()}</span>
     </div>
   );
 }
 
 export function Hero({ air, locationName }: { air: Air; locationName: string }) {
   const { current, source } = air;
-  const band = category(current.aqi);
+  const band = illustrationBand(current.aqi, source);
+  const category = categoryForSource(current.aqi, source);
+  const heading = {
+    sample: 'DELHI-NCR · SAMPLE SCENARIO',
+    google: 'GOOGLE MAPS · LIVE AIR DATA',
+    'open-meteo': 'OPEN-METEO · LIVE MODEL ESTIMATE',
+  }[source];
   const intro = source === 'sample' && locationName === 'New Delhi' && band === 'Very poor';
   return (
     <section className="hero" data-aqi-band={band} aria-labelledby="hero-title">
-      <Film key={`${band}:${intro}`} band={band} intro={intro} />
+      <Film key={`${band}:${intro}`} band={band} label={category} intro={intro} />
       <div className="hero-content">
-        <div className="eyebrow"><span /> {source === 'google' ? 'GOOGLE MAPS · LIVE AIR DATA' : 'DELHI-NCR · SAMPLE SCENARIO'}</div>
+        <div className="eyebrow"><span /> {heading}</div>
         <h1 id="hero-title">Plan around<br /> <em>the haze.</em></h1>
-        <p>Your air quality companion for clearer choices on Delhi’s smoggiest days.</p>
+        <p>{source === 'sample' ? 'Your air quality companion for clearer choices on Delhi’s smoggiest days.' : 'Plan outdoor activity, indoor air, and travel around the latest available air outlook.'}</p>
         <a className="primary" href="#plan"><Layers3 size={18} /> Build my plan</a>
       </div>
       <div className="aqi glass" aria-live="polite">
-        <div className="aqi-top"><CloudFog size={19} /><span>{source === 'sample' ? 'SAMPLE OUTDOOR AQI' : 'CURRENT OUTDOOR AQI'}</span></div>
+        <div className="aqi-top"><CloudFog size={19} /><span>{source === 'sample' ? 'SAMPLE OUTDOOR AQI' : source === 'open-meteo' ? 'MODELED OUTDOOR AQI' : 'CURRENT OUTDOOR AQI'}</span></div>
         <p className="aqi-location">{locationName}</p>
         <div className="aqi-number">{current.aqi}</div>
-        <strong className="severity"><span />{band}</strong>
-        <div className="aqi-footer"><span>India CPCB index</span>{current.pollutant && <span>{current.pollutant}</span>}</div>
-        <small>{date.format(new Date(current.at))} · {time(current.at)} IST</small>
+        <strong className="severity"><span />{category}</strong>
+        <div className="aqi-footer"><span>{indexName(source)}</span>{current.pollutant && <span>{current.pollutant}</span>}</div>
+        {current.pm25 !== undefined && <small>PM₂.₅: {current.pm25} µg/m³</small>}
+        <small>{source === 'open-meteo' && 'Model time: '}{date.format(new Date(current.at))} · {time(current.at)} IST</small>
       </div>
     </section>
   );

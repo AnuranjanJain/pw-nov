@@ -208,3 +208,44 @@ test('invalid, non-Indian, and provider-denied searches make no Air Quality call
   assert.doesNotMatch(await denied.text(), /private provider diagnostic/);
   assert.equal(lookups, 2);
 });
+
+test('the configured air model serves both city search and preset views without a Maps key', async (t) => {
+  const calls = { geocode: 0, air: 0 };
+  let failed = false;
+  const { post, get } = await serve(t, {
+    env: { ENABLE_OPEN_METEO: 'true' },
+    request: async (input) => {
+      const url = new URL(String(input));
+      if (url.hostname === 'geocoding-api.open-meteo.com') {
+        calls.geocode++;
+        return Response.json({ results: [
+          { name: 'Mumbai', admin1: 'Maharashtra', country_code: 'IN', feature_code: 'PPLA', latitude: 19.07, longitude: 72.88 },
+        ] });
+      }
+      assert.equal(url.hostname, 'air-quality-api.open-meteo.com');
+      calls.air++;
+      if (failed) return new Response(null, { status: 429 });
+      const hour = new Date().toISOString().slice(0, 13) + ':00';
+      return Response.json({ current: { time: hour, us_aqi: 151, pm2_5: 64.5 } });
+    },
+  });
+  const flags = await (await get('/api/config')).json();
+  assert.equal(flags.liveProvider, 'open-meteo');
+  const first = await post('/api/city', JSON.stringify({ query: 'Mumbai' }));
+  assert.equal(first.status, 200);
+  const city = await first.json();
+  assert.equal(city.locationName, 'Mumbai, Maharashtra');
+  assert.equal(city.air.source, 'open-meteo');
+  assert.deepEqual(await (await post('/api/city', JSON.stringify({ query: 'mumbai' }))).json(), city);
+  assert.deepEqual(calls, { geocode: 1, air: 1 });
+
+  const preset = await (await get('/api/air?area=noida&mode=live')).json();
+  assert.equal(preset.source, 'open-meteo');
+  failed = true;
+  const fallback = await (await get('/api/air?area=delhi&mode=live')).json();
+  assert.equal(fallback.source, 'sample');
+  assert.equal(fallback.fallback, true);
+  const denied = await post('/api/city', JSON.stringify({ query: 'Pune' }));
+  assert.equal(denied.status, 502);
+  assert.match((await denied.json()).error, /existing view is unchanged/);
+});

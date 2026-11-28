@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Activity, CircleHelp, Layers3 } from 'lucide-react';
-import { bestWindow, category, time, type Air } from './air.ts';
+import { bestWindow, categoryForSource, indexName, riskBand, time, type Air } from './air.ts';
 
 const buildings = Array.from({ length: 14 }, (_, index) => index);
 
@@ -16,7 +16,7 @@ function describeHour(air: Air, aqi: number) {
 export function Forecast({ air, hour, onHourChange }: { air: Air; hour: number; onHourChange: (hour: number) => void }) {
   const [flat, setFlat] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const selected = air.forecast[hour];
-  const haze = Math.min(5, Math.ceil((selected?.aqi ?? 0) / 100));
+  const haze = riskBand(selected?.aqi ?? 0, air.source);
 
   return (
     <section id="forecast" className="section" aria-labelledby="forecast-title">
@@ -32,18 +32,18 @@ export function Forecast({ air, hour, onHourChange }: { air: Air; hour: number; 
           {!flat && <div aria-hidden="true" className="city">{buildings.map((index) => <i key={index} />)}</div>}
           <div className="scene-reading" aria-live="polite">
             {selected
-              ? <><span>{time(selected.at)} IST</span><strong>{selected.aqi} <small>AQI</small></strong><span>{category(selected.aqi)}</span></>
+              ? <><span>{time(selected.at)} IST</span><strong>{selected.aqi} <small>AQI</small></strong><span>{categoryForSource(selected.aqi, air.source)}</span></>
               : <strong>Forecast unavailable</strong>}
           </div>
         </div>
         <div className="timeline">
-          <div className="timeline-head"><strong>{air.source === 'sample' ? 'Sample forecast' : 'Hourly forecast'}</strong><span>India CPCB · IST</span></div>
+          <div className="timeline-head"><strong>{air.source === 'sample' ? 'Sample forecast' : 'Hourly forecast'}</strong><span>{indexName(air.source)} · IST</span></div>
           {selected && (
             <>
               <input
                 type="range" min="0" max={air.forecast.length - 1} value={hour}
                 onChange={(event) => onHourChange(Number(event.target.value))}
-                aria-label="Forecast hour" aria-valuetext={`${time(selected.at)}, AQI ${selected.aqi}, ${category(selected.aqi)}`}
+                aria-label="Forecast hour" aria-valuetext={`${time(selected.at)}, AQI ${selected.aqi}, ${categoryForSource(selected.aqi, air.source)}`}
               />
               <div className="hours">
                 {air.forecast.map((point, index) => (
