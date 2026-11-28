@@ -1,8 +1,8 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { Activity, CircleHelp, Layers3 } from 'lucide-react';
 import { bestWindow, category, time, type Air } from './air.ts';
 
-const buildings = [16, 28, 21, 46, 32, 25, 52, 35, 65, 39, 28, 44, 28, 20];
+const buildings = Array.from({ length: 14 }, (_, index) => index);
 
 function describeHour(air: Air, aqi: number) {
   const difference = aqi - air.current.aqi;
@@ -16,7 +16,7 @@ function describeHour(air: Air, aqi: number) {
 export function Forecast({ air, hour, onHourChange }: { air: Air; hour: number; onHourChange: (hour: number) => void }) {
   const [flat, setFlat] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const selected = air.forecast[hour];
-  const haze = { '--haze': Math.min(0.8, (selected?.aqi ?? 100) / 500) } as CSSProperties;
+  const haze = Math.min(5, Math.ceil((selected?.aqi ?? 0) / 100));
 
   return (
     <section id="forecast" className="section" aria-labelledby="forecast-title">
@@ -28,8 +28,8 @@ export function Forecast({ air, hour, onHourChange }: { air: Air; hour: number; 
         <button className="secondary" aria-pressed={flat} onClick={() => setFlat(!flat)}><Layers3 size={16} /> 2D view</button>
       </div>
       <div className="forecast card">
-        <div className={`scene ${flat ? 'flat' : ''}`} style={haze}>
-          {!flat && <div aria-hidden="true" className="city">{buildings.map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}</div>}
+        <div className={`scene ${flat ? 'flat' : ''}`} data-haze={haze}>
+          {!flat && <div aria-hidden="true" className="city">{buildings.map((index) => <i key={index} />)}</div>}
           <div className="scene-reading" aria-live="polite">
             {selected
               ? <><span>{time(selected.at)} IST</span><strong>{selected.aqi} <small>AQI</small></strong><span>{category(selected.aqi)}</span></>

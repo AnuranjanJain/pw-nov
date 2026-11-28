@@ -1,6 +1,6 @@
 export const areas = {
   delhi: { name: 'New Delhi', latitude: 28.6139, longitude: 77.209, values: [342, 326, 298, 264, 237, 278, 314] },
-  noida: { name: 'Noida', latitude: 28.5355, longitude: 77.391, values: [385, 370, 351, 314, 288, 310, 355] },
+  noida: { name: 'Noida', latitude: 28.5355, longitude: 77.391, values: [438, 421, 408, 389, 366, 390, 419] },
   gurugram: { name: 'Gurugram', latitude: 28.4595, longitude: 77.0266, values: [278, 290, 258, 229, 207, 249, 283] },
 } as const;
 export type Area = keyof typeof areas;
@@ -66,11 +66,16 @@ export function makePlan(profile: Profile, air: Air): Action[] {
   const best = bestWindow(inPeriod.length ? { ...air, forecast: inPeriod } : air);
   const outdoor = {
     id: 'outdoor',
-    title: fixed ? 'Keep school pickup short' : polluted ? 'Move strenuous activity indoors' : 'Check conditions before heading out',
+    title: fixed ? 'Keep school pickup short'
+      : severe ? 'Move nonessential outdoor activity indoors'
+      : polluted ? 'Move strenuous activity indoors'
+      : 'Check conditions before heading out',
     body: fixed
       ? 'Keep the pickup time. Ask whether your child can wait indoors and choose a pickup point away from idling traffic if possible.'
-      : polluted
-        ? sensitive ? 'Choose indoor play or exercise for the sensitive household member today.' : 'Swap vigorous outdoor exercise for an indoor session when readings are elevated.'
+      : severe
+        ? 'Choose indoor alternatives for nonessential outdoor plans. Keep outdoor time brief for any trip you cannot change.'
+        : polluted
+          ? sensitive ? 'Choose indoor play or exercise for the sensitive household member today.' : 'Swap vigorous outdoor exercise for an indoor session when readings are elevated.'
         : 'Use the hourly forecast to plan your activity and check conditions again before leaving.',
     impact: 'Less time outdoors during elevated pollution can reduce exposure.',
     alternative: best && !fixed && !severe ? `If you must go out, ${time(best.at)} has a lower forecast reading. Recheck before leaving.` : 'For essential trips, limit strenuous activity and keep time outside brief when pollution is elevated.',

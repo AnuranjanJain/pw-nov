@@ -102,3 +102,22 @@ summary{cursor:pointer;color:#d3e8cc;font-weight:600}
 .voice-readout{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:14px}
 .voice-readout audio{width:min(100%,340px)}
 .voice-readout span{color:var(--muted);font-size:.9rem}
+
+.scene[data-haze="0"]{--haze:0}
+.scene[data-haze="1"]{--haze:.16}
+.scene[data-haze="2"]{--haze:.32}
+.scene[data-haze="3"]{--haze:.48}
+.scene[data-haze="4"]{--haze:.64}
+.scene[data-haze="5"]{--haze:.8}
+.city i:nth-child(1){height:16%}
+.city i:nth-child(2),.city i:nth-child(11),.city i:nth-child(13){height:28%}
+.city i:nth-child(3),.city i:nth-child(14){height:21%}
+.city i:nth-child(4){height:46%}
+.city i:nth-child(5){height:32%}
+.city i:nth-child(6){height:25%}
+.city i:nth-child(7){height:52%}
+.city i:nth-child(8){height:35%}
+.city i:nth-child(9){height:65%}
+.city i:nth-child(10){height:39%}
+.city i:nth-child(12){height:44%}
+.action .plan-link{margin-top:12px;color:var(--mint)}

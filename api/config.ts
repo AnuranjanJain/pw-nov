@@ -1,1 +1,3 @@
-export { default } from '../server/app.ts';
+import { createApp } from '../server/app.ts';
+
+export default createApp();

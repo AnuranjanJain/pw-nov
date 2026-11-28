@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { securityHeaders } from '../server/security.ts';
 import { defaults } from '../src/air.ts';
 
 async function fetchOk(url: URL, options?: RequestInit) {
@@ -34,6 +35,9 @@ try {
 
   const page = await fetchOk(new URL('/', preview));
   assert.match(await page.text(), /Saans/);
+  for (const [header, value] of Object.entries(securityHeaders)) {
+    assert.equal(page.headers.get(header), value, `Public page is missing the expected ${header} header`);
+  }
   const poster = await fetchOk(new URL('/delhi-dawn.webp', preview));
   assert.match(poster.headers.get('content-type') ?? '', /^image\/webp/);
   await poster.body?.cancel();

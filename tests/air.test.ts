@@ -65,3 +65,14 @@ test('community brief includes the selected forecast without receiving household
   assert.doesNotMatch(text, /sensitive|purifier|school pickup/);
   assert.doesNotMatch(communityBrief('delhi', air), /Forecast for/);
 });
+
+test('the severe Noida scenario moves optional activity indoors while preserving fixed school pickup', () => {
+  const air = sampleAir('noida');
+  assert.equal(category(air.current.aqi), 'Severe');
+  const flexible = makePlan(defaults, air)[0];
+  assert.equal(flexible.title, 'Move nonessential outdoor activity indoors');
+  assert.doesNotMatch(flexible.alternative, /forecast reading/);
+  const fixed = makePlan({ ...defaults, schedule: 'Fixed school pickup' }, air)[0];
+  assert.equal(fixed.title, 'Keep school pickup short');
+  assert.match(fixed.body, /wait indoors/);
+});

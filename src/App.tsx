@@ -103,7 +103,7 @@ export function App() {
           </div>
         )}
         <Forecast air={air} hour={hour} onHourChange={setHour} />
-        <DailyPlan profile={profile} actions={actions} onProfileChange={setProfile} />
+        <DailyPlan area={area} profile={profile} actions={actions} onProfileChange={setProfile} />
         <AskSaans
           key={JSON.stringify([area, profile, air.source, live])}
           actions={actions} area={area} profile={profile} loadingAir={loadingAir}

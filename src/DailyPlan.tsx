@@ -1,5 +1,6 @@
 import { CalendarClock, ChevronDown, House, TrainFront } from 'lucide-react';
-import { choices, type Action, type Profile } from './air.ts';
+import { choices, type Action, type Area, type Profile } from './air.ts';
+import { transitDirections } from './transport.ts';
 
 const fields = {
   household: 'Household',
@@ -15,7 +16,8 @@ const categories = {
   travel: { icon: TrainFront, name: 'Greener travel', title: 'Delhi Metro route planning', url: 'https://delhimetrorail.com/' },
 };
 
-export function DailyPlan({ profile, actions, onProfileChange }: {
+export function DailyPlan({ area, profile, actions, onProfileChange }: {
+  area: Area;
   profile: Profile;
   actions: Action[];
   onProfileChange: (profile: Profile) => void;
@@ -52,6 +54,13 @@ export function DailyPlan({ profile, actions, onProfileChange }: {
               <div className="action-kind"><Icon size={20} />{name}</div>
               <h3>{action.title}</h3>
               <p>{action.body}</p>
+              {action.id === 'travel' && (
+                <p className="plan-link">
+                  <a href={transitDirections(area)} target="_blank" rel="noopener noreferrer">
+                    Plan a transit trip in Google Maps<span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                </p>
+              )}
               <details>
                 <summary>Impact and alternatives</summary>
                 <p>{action.impact}</p>

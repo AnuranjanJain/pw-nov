@@ -12,6 +12,7 @@ Requires Node.js 22.18+ and npm.
 npm ci
 npm run dev          # http://127.0.0.1:4173
 npm test             # rules, API, media budget, and provider failure cases
+npm run test:coverage # line and branch coverage for shared rules and server modules
 npm run build        # TypeScript checks and production frontend
 npm start            # serve the production build and API
 ```
@@ -24,10 +25,11 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 
 ## Judge walkthrough
 
-1. Open the New Delhi sample and scrub the outlook to compare hours. Toggle **2D view** to see the same readings without the skyline.
+1. Open New Delhi and scrub the outlook to compare hours. Switch to Noida to try the severe sample at AQI 438. Toggle **2D view** to see the same readings without the skyline.
 2. Under **Your plan for today**, select **Child or sensitive household**, then **Fixed school pickup** and **No purifier**. Watch the priorities and indoor alternative change.
 3. Open **Impact and alternatives**. Exposure reduction and avoided tailpipe emissions are distinct effects. Saans does not estimate health outcomes or citywide impacts.
-4. Use **Ask Saans** to explain a recommendation, then copy the community checklist. It includes the selected area, timestamp, and forecast but leaves out household selections.
+4. Open **Plan a transit trip in Google Maps** to start a transit route from the selected area. Enter your destination on Google Maps.
+5. Use **Ask Saans** to explain a recommendation, then copy the community checklist. It includes the selected area, timestamp, and forecast but leaves out household selections.
 
 ## Approach and assumptions
 
@@ -36,6 +38,29 @@ Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data
 - Optional live mode uses Google Maps Air Quality for the three fixed area centers. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible. Live readings are explained locally from the displayed data, while Gemini explains sample scenarios.
 - Air quality is a location-level estimate. Saans does not measure indoor air or estimate an individual's exposure. General guidance draws on [CPCB](https://airquality.cpcb.gov.in/AQI_India/), [WHO](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication), and the [EPA](https://www.epa.gov/indoor-air-quality-iaq/guide-air-cleaners-home).
 - The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. It is an illustration rather than footage of an observed pollution event.
+
+## Google services and availability
+
+| Service | Where it is used | Public demo behavior |
+| --- | --- | --- |
+| Gemini Developer API | **Ask Saans** explains a server-selected recommendation | Live, with a rules fallback |
+| Google Maps URLs | **Greener travel** opens transit directions from the selected area | Enabled without a Maps key |
+| Google Maps Air Quality API | **Use live Google air data** fetches current conditions and hourly forecasts in the India CPCB index | Optional. The public demo keeps this disabled and uses labeled samples. |
+
+The sample flow and Google Maps transit links work with no keys. To enable live air data on another deployment, restrict the server key to the Air Quality API, set quotas, and confirm billing. Gemini and Gnani credentials stay on the server.
+
+## Verification and security
+
+Install the Playwright Chromium browser once, then run the browser suite. Set `CHROMIUM_EXECUTABLE` if using an existing Chrome or Chromium binary.
+
+```sh
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser tests cover severe smog, fixed pickup, provider outage fallback, spoken recommendations, keyboard navigation, reduced motion, and axe WCAG A/AA checks. The HTTP tests check stale and fresh Maps data, duplicate Gemini requests, voice rate limits, and malformed or cross-site requests. The Vercel release check verifies the public commit, security headers, and live provider outputs.
+
+Production sends a restrictive Content Security Policy, blocks framing, and disables browser access to the camera, microphone, and geolocation. Paid endpoints accept only JSON containing the app’s known choices. Shared results are stored in bounded per-instance memory. There are no accounts or stored user profiles.
 
 ## Efficiency checks
 

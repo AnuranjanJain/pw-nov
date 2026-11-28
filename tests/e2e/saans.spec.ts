@@ -1,0 +1,101 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+
+test('a severe day adapts to a fixed school pickup and offers a transit route', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Choose area' }).selectOption('noida');
+  await expect(page.getByText('Severe', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Move nonessential outdoor activity indoors' })).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Household' }).selectOption('Child or sensitive household');
+  await page.getByRole('combobox', { name: 'Schedule' }).selectOption('Fixed school pickup');
+  await page.getByRole('combobox', { name: 'Indoor setup' }).selectOption('No purifier');
+  await expect(page.getByRole('heading', { name: 'Keep school pickup short' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cut indoor smoke at the source' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Plan a transit trip in Google Maps/ }))
+    .toHaveAttribute('href', /maps\/dir\/\?api=1&origin=Noida%2C\+India&travelmode=transit$/);
+
+  await page.getByRole('button', { name: /4 PM.*366/ }).click();
+  await expect(page.getByText(/72 AQI points lower/)).toBeVisible();
+  await page.getByText('View checklist').click();
+  const brief = page.locator('.community pre');
+  await expect(brief).toContainText('Forecast for 4:00 PM IST: AQI 366');
+  await expect(brief).not.toContainText(/purifier|sensitive|school pickup/);
+
+  await page.getByRole('button', { name: 'When should we go out?' }).click();
+  await expect(page.getByText('Rule-based explanation', { exact: true })).toBeVisible();
+  await expect(page.locator('.reply')).toContainText('Keep the pickup time');
+});
+
+test('a failed live AQI request shows the correct branded sample fallback', async ({ page }) => {
+  await page.route('**/api/config', (route) => route.fulfill({ json: { liveAir: true, gemini: false, voice: false } }));
+  await page.route('**/api/air?*', (route) => route.fulfill({ status: 503 }));
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Choose area' }).selectOption('gurugram');
+  await page.getByRole('checkbox', { name: 'Use live Google air data' }).check();
+  await expect(page.getByRole('status').filter({ hasText: 'Live air data unavailable' })).toBeVisible();
+  await expect(page.locator('.aqi-number')).toHaveText('278');
+  await expect(page.getByText('Sample forecast')).toBeVisible();
+});
+
+test('mobile keyboard flow, reduced motion and accessibility rules work with the production CSP', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const response = await page.goto('/');
+  expect(response?.headers()['content-security-policy']).toContain("style-src 'self';");
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  await expect(page.getByRole('button', { name: '2D view' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.locator('.film img')).toHaveJSProperty('complete', true);
+  expect(await page.locator('.film img').evaluate((element: HTMLImageElement) => element.currentSrc)).toContain('delhi-dawn-mobile.webp');
+  const screenFits = await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth);
+  expect(screenFits).toBe(true);
+  const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
+});
+
+test('the opening film pauses offscreen and does not resume a manually paused clip', async ({ page }) => {
+  await page.goto('/');
+  const film = page.locator('.film video');
+  const pause = page.getByRole('button', { name: 'Pause opening film' });
+  await expect(pause).toBeVisible();
+  await page.locator('#assistant').scrollIntoViewIfNeeded();
+  await expect(film).toHaveJSProperty('paused', true);
+  await page.locator('.hero').scrollIntoViewIfNeeded();
+  await pause.click();
+  await expect(film).toHaveJSProperty('paused', true);
+  await page.locator('#assistant').scrollIntoViewIfNeeded();
+  await page.locator('.hero').scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Play opening film' })).toBeVisible();
+  await expect(film).toHaveJSProperty('paused', true);
+});
+
+test('a generated explanation and its narrated recommendation remain accessible under CSP', async ({ page }) => {
+  await page.route('**/api/config', (route) => route.fulfill({ json: { liveAir: false, gemini: true, voice: true } }));
+  await page.route('**/api/explain', (route) => route.fulfill({
+    json: { source: 'gemini', text: 'Move strenuous outdoor activity indoors when pollution is elevated.' },
+  }));
+  let voiceRequests = 0;
+  await page.route('**/api/voice', (route) => {
+    voiceRequests++;
+    expect(route.request().postDataJSON()).toMatchObject({ area: 'delhi', topic: 'outdoor' });
+    return route.fulfill({ path: 'tests/fixtures/voice-tone.mp3', contentType: 'audio/mpeg' });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'When should we go out?' }).click();
+  await expect(page.getByText('Explained by Gemini', { exact: true })).toBeVisible();
+  expect(voiceRequests).toBe(0);
+  await page.getByRole('button', { name: 'Listen to the recommendation with Vasudha' }).click();
+  const audio = page.locator('audio[aria-label="Vasudha recommendation audio"]');
+  await expect(audio).toBeVisible();
+  await expect.poll(() => audio.evaluate((player: HTMLAudioElement) => player.readyState)).toBeGreaterThanOrEqual(2);
+  expect(voiceRequests).toBe(1);
+
+  await page.getByRole('combobox', { name: 'Schedule' }).selectOption('Fixed school pickup');
+  await expect(audio).toHaveCount(0);
+  await expect(page.getByText('Explained by Gemini', { exact: true })).toHaveCount(0);
+});

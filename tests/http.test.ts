@@ -1,52 +1,147 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
+import test, { type TestContext } from 'node:test';
+import { createApp } from '../server/app.ts';
+import { securityHeaders } from '../server/security.ts';
 import { defaults } from '../src/air.ts';
 
-test('the running API handles an unconfigured demo and rejects malformed requests', async (t) => {
-  const server = spawn(process.execPath, ['server/index.ts'], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', GEMINI_API_KEY: '', GNANI_API_KEY: '', SAANS_RELEASE_COMMIT: '', ENABLE_GOOGLE_AIR: 'false' },
+async function serve(t: TestContext, options: Parameters<typeof createApp>[0] = { env: {} }) {
+  const server = createApp(options).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const root = `http://127.0.0.1:${address.port}`;
+  const get = (path: string) => fetch(root + path);
+  const post = (path: string, body: string, headers: Record<string, string> = {}) => fetch(root + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body,
   });
-  t.after(async () => {
-    if (server.exitCode === null && server.signalCode === null) {
-      const exited = once(server, 'exit');
-      server.kill();
-      await exited;
-    }
-  });
-  let output = '';
-  server.stdout.on('data', (chunk) => { output += chunk; });
-  server.stderr.on('data', (chunk) => { output += chunk; });
-  for (let index = 0; index < 100 && !output.includes('listening on port'); index++) await delay(30);
-  const port = /listening on port (\d+)/.exec(output)?.[1];
-  assert.ok(port, output || 'Server did not announce a loopback port');
+  return { get, post };
+}
 
-  const base = `http://127.0.0.1:${port}`;
-  const config = await fetch(`${base}/api/config`);
+const selection = { area: 'delhi', profile: defaults, topic: 'indoor' };
+const mp3 = Buffer.alloc(160);
+mp3.write('ID3');
+
+test('the running API stays useful without keys and rejects invalid request bodies', async (t) => {
+  const { get, post } = await serve(t);
+  const config = await get('/api/config');
   assert.deepEqual(await config.json(), { liveAir: false, gemini: false, voice: false });
   assert.equal(config.headers.get('cache-control'), 'no-store');
+  for (const [key, value] of Object.entries(securityHeaders)) assert.equal(config.headers.get(key), value, key);
+  assert.equal((await get('/api/air?area=constructor')).status, 400);
+  assert.equal((await get('/api/unregistered')).status, 404);
 
-  const air = await fetch(`${base}/api/air?area=noida&mode=live`);
-  const data = await air.json();
-  assert.equal(data.source, 'sample');
-  assert.equal(data.fallback, true);
-  assert.equal(data.current.aqi, 385);
+  const air = await (await get('/api/air?area=noida&mode=live')).json();
+  assert.equal(air.source, 'sample');
+  assert.equal(air.fallback, true);
+  assert.equal(air.current.aqi, 438);
 
-  const submit = (body: string) => fetch(`${base}/api/explain`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+  const rules = await (await post('/api/explain', JSON.stringify(selection))).json();
+  assert.equal(rules.source, 'rules');
+  const malformed = await post('/api/explain', '{"broken"');
+  assert.equal(malformed.status, 400);
+  assert.equal((await malformed.json()).error, 'Invalid JSON body');
+  assert.equal((await post('/api/explain', JSON.stringify({ ...selection, topic: 'constructor' }))).status, 400);
+  assert.equal((await post('/api/explain', JSON.stringify({ padding: 'x'.repeat(3000) }))).status, 413);
+  assert.equal((await post('/api/voice', JSON.stringify({ ...selection, text: 'Arbitrary speech' }))).status, 400);
+  assert.equal((await post('/api/voice', JSON.stringify({ ...selection, profile: { ...defaults, unknown: true } }))).status, 400);
+  assert.equal((await post('/api/voice', JSON.stringify(selection), { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  assert.equal((await post('/api/explain', 'plain text', { 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal((await post('/api/voice', JSON.stringify(selection))).status, 503);
+});
+
+test('live Maps serves fresh CPCB data and falls back immediately when readings age out', async (t) => {
+  let stale = false;
+  let calls = 0;
+  const { get } = await serve(t, {
+    env: { ENABLE_GOOGLE_AIR: 'true', GOOGLE_MAPS_API_KEY: 'maps-test' },
+    request: async (url, init) => {
+      calls++;
+      assert.equal(new Headers(init?.headers).get('X-Goog-Api-Key'), 'maps-test');
+      if (String(url).endsWith('forecast:lookup')) {
+        const { period } = JSON.parse(String(init?.body));
+        return Response.json({ hourlyForecasts: [{ dateTime: period.startTime, indexes: [{ code: 'ind_cpcb', aqi: 234 }] }] });
+      }
+      assert.match(String(url), /currentConditions:lookup$/);
+      const at = new Date(Date.now() - (stale ? 4 * 60 * 60_000 : 1_000));
+      return Response.json({ dateTime: at.toISOString(), indexes: [{ code: 'ind_cpcb', aqi: 350 }] });
+    },
   });
-  const answer = await submit(JSON.stringify({ area: 'delhi', profile: defaults, topic: 'indoor' }));
-  assert.equal((await answer.json()).source, 'rules');
-  await (await submit('{"broken"')).json().then((error) => assert.equal(error.error, 'Invalid JSON body'));
-  assert.equal((await submit(JSON.stringify({ topic: 'constructor' }))).status, 400);
-  assert.equal((await submit(JSON.stringify({ padding: 'x'.repeat(3000) }))).status, 413);
 
-  const voice = (body: object) => fetch(`${base}/api/voice`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  const live = await (await get('/api/air?area=delhi&mode=live')).json();
+  assert.equal(live.source, 'google');
+  assert.equal(live.current.aqi, 350);
+  assert.equal(live.forecast[0].aqi, 234);
+  stale = true;
+  const fallback = await (await get('/api/air?area=delhi&mode=live')).json();
+  assert.equal(fallback.source, 'sample');
+  assert.equal(fallback.fallback, true);
+  assert.equal(calls, 4);
+});
+
+test('Gemini retries a failed explanation then coalesces and caches identical successes', async (t) => {
+  let calls = 0;
+  const { post } = await serve(t, {
+    env: { GEMINI_API_KEY: 'gemini-test' },
+    request: async (url, init) => {
+      assert.match(String(url), /^https:\/\/generativelanguage\.googleapis\.com\//);
+      assert.equal(new Headers(init?.headers).get('X-Goog-Api-Key'), 'gemini-test');
+      assert.doesNotMatch(String(init?.body), /household"|schedule"|gemini-test/);
+      if (++calls === 1) return new Response(null, { status: 503 });
+      return Response.json({ candidates: [{ content: { parts: [{ text: '{"text":"Filter the air in the room you use most."}' }] } }] });
+    },
   });
-  assert.equal((await voice({ text: 'Arbitrary speech request' })).status, 400);
-  assert.equal((await voice({ area: 'delhi', profile: defaults, topic: 'indoor' })).status, 503);
+  const ask = async () => (await post('/api/explain', JSON.stringify(selection))).json();
+  assert.equal((await ask()).source, 'rules');
+  const burst = await Promise.all([ask(), ask(), ask()]);
+  assert.ok(burst.every((reply) => reply.source === 'gemini'));
+  assert.deepEqual(await ask(), burst[0]);
+  assert.equal(calls, 2);
+});
+
+test('voice cache hits keep working after the per-instance generation limit', async (t) => {
+  let calls = 0;
+  const { post } = await serve(t, {
+    env: { GNANI_API_KEY: 'gnani-test' },
+    request: async (_url, init) => {
+      calls++;
+      const input = JSON.parse(String(init?.body));
+      assert.ok(input.text.startsWith('Here is your sample air quality recommendation for '));
+      assert.equal(input.voice, 'Vasudha');
+      assert.equal(new Headers(init?.headers).get('X-API-Key-ID'), 'gnani-test');
+      return new Response(mp3, { headers: { 'Content-Type': 'audio/mpeg' } });
+    },
+  });
+
+  for (const area of ['delhi', 'noida']) {
+    for (const topic of ['indoor', 'outdoor', 'travel']) {
+      const voice = await post('/api/voice', JSON.stringify({ ...selection, area, topic }));
+      assert.equal(voice.status, 200);
+      assert.equal(voice.headers.get('content-type'), 'audio/mpeg');
+      assert.deepEqual(Buffer.from(await voice.arrayBuffer()), mp3);
+    }
+  }
+  const limited = await post('/api/voice', JSON.stringify({ ...selection, area: 'gurugram' }));
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('retry-after'), '60');
+  assert.equal((await post('/api/voice', JSON.stringify(selection))).status, 200);
+  assert.equal(calls, 6);
+});
+
+test('voice provider failures return a safe error and a retry can succeed', async (t) => {
+  let calls = 0;
+  const { post } = await serve(t, {
+    env: { GNANI_API_KEY: 'gnani-test' },
+    request: async () => ++calls === 1
+      ? Response.json({ detail: 'Internal provider diagnostics' }, { status: 503 })
+      : new Response(mp3, { headers: { 'Content-Type': 'audio/mpeg' } }),
+  });
+  const result = await post('/api/voice', JSON.stringify(selection));
+  assert.equal(result.status, 502);
+  assert.deepEqual(await result.json(), { error: 'Vasudha audio is temporarily unavailable.' });
+  assert.equal((await post('/api/voice', JSON.stringify(selection))).status, 200);
+  assert.equal(calls, 2);
 });

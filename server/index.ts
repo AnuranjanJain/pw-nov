@@ -1,7 +1,10 @@
 import express from 'express';
-import app from './app.ts';
+import { createApp } from './app.ts';
 
-if (process.argv.includes('--dev')) {
+const development = process.argv.includes('--dev');
+const app = createApp({ development });
+
+if (development) {
   const { createServer } = await import('vite');
   const vite = await createServer({ server: { middlewareMode: true } });
   app.use(vite.middlewares);
