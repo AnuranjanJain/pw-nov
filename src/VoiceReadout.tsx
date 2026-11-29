@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Volume2 } from 'lucide-react';
-import type { Area, Profile, Topic } from './air.ts';
+import type { Profile, Topic } from './air.ts';
+import type { AssistantContext } from './AskSaans.tsx';
 
-export function VoiceReadout({ area, profile, topic }: { area: Area; profile: Profile; topic: Topic }) {
+export function VoiceReadout({ context, profile, topic }: { context: AssistantContext; profile: Profile; topic: Topic }) {
   const [attempt, setAttempt] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string>();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'unavailable' | 'expired'>();
+  const area = 'area' in context ? context.area : undefined;
+  const planToken = 'planToken' in context ? context.planToken : undefined;
 
   useEffect(() => {
     if (!attempt) return;
@@ -16,9 +19,13 @@ export function VoiceReadout({ area, profile, topic }: { area: Area; profile: Pr
         const response = await fetch('/api/voice', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ area, profile, topic }),
+          body: JSON.stringify({ area, planToken, profile, topic }),
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(18_000)]),
         });
+        if (response.status === 409) {
+          if (!controller.signal.aborted) setError('expired');
+          return;
+        }
         if (!response.ok) throw new Error('Voice request failed');
         const audio = await response.blob();
         if (!controller.signal.aborted) {
@@ -26,7 +33,7 @@ export function VoiceReadout({ area, profile, topic }: { area: Area; profile: Pr
           setAudioUrl(createdUrl);
         }
       } catch {
-        if (!controller.signal.aborted) setError(true);
+        if (!controller.signal.aborted) setError('unavailable');
       }
     }
     void loadAudio();
@@ -34,18 +41,20 @@ export function VoiceReadout({ area, profile, topic }: { area: Area; profile: Pr
       controller.abort();
       if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [area, profile, topic, attempt]);
+  }, [area, planToken, profile, topic, attempt]);
 
   if (audioUrl && !error) return <div className="voice-readout">
     <strong>Recommendation read by Vasudha</strong>
-    <audio src={audioUrl} controls autoPlay preload="auto" aria-label="Vasudha recommendation audio" onError={() => setError(true)} />
+    <audio src={audioUrl} controls autoPlay preload="auto" aria-label="Vasudha recommendation audio" onError={() => setError('unavailable')} />
   </div>;
+
+  if (error === 'expired') return <p role="status">Refresh the live reading to hear the recommendation.</p>;
 
   const loading = attempt > 0 && !error;
   return <div className="voice-readout">
     <button type="button" className="secondary" disabled={loading} onClick={() => {
       setAudioUrl(undefined);
-      setError(false);
+      setError(undefined);
       setAttempt(attempt + 1);
     }}><Volume2 size={16} /> {loading ? 'Preparing audio…' : error ? 'Try Vasudha again' : 'Listen to the recommendation with Vasudha'}</button>
     <span role="status">{error ? 'Voice playback is unavailable. You can still read the recommendation.' : loading ? 'Generating Vasudha audio.' : ''}</span>

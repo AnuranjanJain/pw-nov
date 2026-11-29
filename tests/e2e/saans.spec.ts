@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-test('a severe day adapts to a fixed school pickup and offers a transit route', async ({ page }) => {
+test('a severe day adapts to a fixed school pickup and offers a transit route @cross-browser', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('combobox', { name: 'Choose area' }).selectOption('noida');
   await expect(page.getByText('Severe', { exact: true }).first()).toBeVisible();
@@ -28,6 +28,58 @@ test('a severe day adapts to a fixed school pickup and offers a transit route', 
   await page.getByRole('button', { name: 'When should we go out?' }).click();
   await expect(page.getByText('Rule-based explanation', { exact: true })).toBeVisible();
   await expect(page.locator('.reply')).toContainText('Keep the pickup time');
+});
+
+test('a live city plan explains fixed pickup and keeps the fallback readable @cross-browser', async ({ page }) => {
+  // 640 CSS pixels approximates the viewport available at 200% desktop zoom.
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/config', (route) => route.fulfill({
+    json: { liveAir: true, liveProvider: 'open-meteo', gemini: true, voice: false },
+  }));
+  await page.route('**/api/city', (route) => route.fulfill({ json: {
+    locationName: 'Noida, Uttar Pradesh',
+    air: {
+      source: 'open-meteo',
+      current: { aqi: 310, at: '2026-11-28T08:00:00Z' },
+      forecast: [],
+      planToken: 'verified-test-snapshot',
+    },
+  } }));
+  let expired = false;
+  await page.route('**/api/explain', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      planToken: 'verified-test-snapshot',
+      topic: 'outdoor',
+      profile: { schedule: 'Fixed school pickup' },
+    });
+    expect(route.request().postDataJSON()).not.toHaveProperty('area');
+    return expired
+      ? route.fulfill({ status: 409 })
+      : route.fulfill({ json: { source: 'gemini', text: 'Keep the pickup time and ask whether your child can wait indoors.' } });
+  });
+  await page.goto('/');
+  const search = page.getByRole('textbox', { name: 'Search an Indian city' });
+  await search.fill('Noida');
+  await search.press('Enter');
+  await expect(page.locator('.aqi-location')).toHaveText('Noida, Uttar Pradesh');
+  await expect(page.locator('.aqi .severity')).toHaveText('Hazardous');
+  await page.getByRole('combobox', { name: 'Household' }).selectOption('Child or sensitive household');
+  await page.getByRole('combobox', { name: 'Schedule' }).selectOption('Fixed school pickup');
+  await page.getByRole('combobox', { name: 'Indoor setup' }).selectOption('No purifier');
+  await expect(page.getByRole('heading', { name: 'Keep school pickup short' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cut indoor smoke at the source' })).toBeVisible();
+  const ask = page.getByRole('button', { name: 'When should we go out?' });
+  await ask.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Explained by Gemini', { exact: true })).toBeVisible();
+  expired = true;
+  await ask.press('Enter');
+  await expect(page.getByText('Refresh the live reading to get a new Gemini explanation.')).toBeVisible();
+  await expect(page.locator('.reply')).toContainText('Keep the pickup time');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
+  const audit = await new AxeBuilder({ page }).include('#assistant').withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(audit.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test('a failed live AQI request shows the correct branded sample fallback', async ({ page }) => {
@@ -58,6 +110,19 @@ test('mobile keyboard flow, reduced motion and accessibility rules work with the
   expect(screenFits).toBe(true);
   const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
+  const resources = await page.evaluate(() => {
+    const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+    return {
+      code: entries
+        .filter(({ name }) => /\/assets\/[^/]+\.(?:js|css)$/.test(new URL(name).pathname))
+        .reduce((bytes, entry) => bytes + entry.decodedBodySize, 0),
+      requests: entries.map(({ name }) => new URL(name).pathname),
+    };
+  });
+  expect(resources.code).toBeGreaterThan(0);
+  expect(resources.code).toBeLessThanOrEqual(285_000);
+  expect(resources.requests).not.toContain('/delhi-dawn.mp4');
+  expect(resources.requests).not.toContain('/demo/saans-walkthrough.mp4');
 });
 
 test('the opening film pauses offscreen and does not resume a manually paused clip', async ({ page }) => {

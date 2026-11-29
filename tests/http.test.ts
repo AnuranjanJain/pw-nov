@@ -249,3 +249,47 @@ test('the configured air model serves both city search and preset views without 
   assert.equal(denied.status, 502);
   assert.match((await denied.json()).error, /existing view is unchanged/);
 });
+
+test('live city Gemini and Vasudha use the verified household plan and reject changed snapshots', async (t) => {
+  const calls = { air: 0, gemini: 0, voice: 0 };
+  const { post, get } = await serve(t, {
+    env: { ENABLE_OPEN_METEO: 'true', GEMINI_API_KEY: 'gemini-test', GNANI_API_KEY: 'voice-test' },
+    request: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.hostname === 'geocoding-api.open-meteo.com') {
+        return Response.json({ results: [
+          { name: 'Noida', admin1: 'Uttar Pradesh', country_code: 'IN', feature_code: 'PPLA', latitude: 28.54, longitude: 77.39 },
+        ] });
+      }
+      if (url.hostname === 'air-quality-api.open-meteo.com') {
+        calls.air++;
+        return Response.json({ current: { time: new Date().toISOString().slice(0, 13) + ':00', us_aqi: 310 } });
+      }
+      const body = JSON.parse(String(init?.body));
+      if (url.hostname === 'generativelanguage.googleapis.com') {
+        calls.gemini++;
+        assert.doesNotMatch(String(init?.body), /Noida|planToken|"household"/);
+        assert.match(JSON.parse(body.contents[0].parts[0].text).action.body, /Keep the pickup time/);
+        return Response.json({ candidates: [{ content: { parts: [{ text: '{"text":"Keep school pickup short."}' }] } }] });
+      }
+      assert.equal(url.hostname, 'api.vachana.ai');
+      calls.voice++;
+      assert.match(body.text, /current city air outlook.*Keep the pickup time/);
+      return new Response(new Uint8Array(mp3), { headers: { 'Content-Type': 'audio/mpeg' } });
+    },
+  });
+  const city = await (await post('/api/city', JSON.stringify({ query: 'Noida' }))).json();
+  assert.equal(city.air.source, 'open-meteo');
+  assert.equal(typeof city.air.planToken, 'string');
+  const preset = await (await get('/api/air?area=noida&mode=live')).json();
+  assert.equal(typeof preset.planToken, 'string');
+  const body = { planToken: city.air.planToken, topic: 'outdoor', profile: { ...defaults, schedule: 'Fixed school pickup' } };
+  assert.equal((await post('/api/explain', JSON.stringify({ ...body, planToken: 'changed' }))).status, 409);
+  assert.equal((await post('/api/voice', JSON.stringify({ ...body, planToken: 'changed' }))).status, 409);
+  assert.equal((await post('/api/explain', JSON.stringify({ ...body, profile: { ...body.profile, private: 'ignored' } }))).status, 400);
+  assert.deepEqual(await (await post('/api/explain', JSON.stringify(body))).json(), { source: 'gemini', text: 'Keep school pickup short.' });
+  const narration = await post('/api/voice', JSON.stringify(body));
+  assert.equal(narration.headers.get('content-type'), 'audio/mpeg');
+  assert.equal((await narration.arrayBuffer()).byteLength, mp3.length);
+  assert.deepEqual(calls, { air: 2, gemini: 1, voice: 1 });
+});

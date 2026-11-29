@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, MapPin, Wind } from 'lucide-react';
 import { areas, defaults, makePlan, sampleAir, type Area, type CityAir } from './air.ts';
+import { isAir } from './air-response.ts';
 import { AskSaans } from './AskSaans.tsx';
 import { CitySearch } from './CitySearch.tsx';
 import { CommunityBrief } from './CommunityBrief.tsx';
@@ -64,7 +65,8 @@ export function App() {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
         });
         if (!response.ok) throw new Error('Air request failed');
-        const data = await response.json();
+        const data: unknown = await response.json();
+        if (!isAir(data)) throw new Error('Invalid air response');
         if (!controller.signal.aborted) setPresetAir(data);
       } catch {
         if (!controller.signal.aborted) setPresetAir({ ...sampleAir(area), fallback: true });
@@ -134,10 +136,11 @@ export function App() {
         <Forecast air={air} hour={hour} onHourChange={setHour} />
         <DailyPlan locationName={locationName} profile={profile} actions={actions} onProfileChange={setProfile} />
         <AskSaans
-          key={JSON.stringify([locationName, profile, air.current.at, air.source, live])}
-          actions={actions} area={area} profile={profile} loadingAir={loadingAir}
-          canExplain={features.gemini && air.source === 'sample'}
-          canSpeak={features.voice && air.source === 'sample'}
+          key={JSON.stringify([locationName, profile, air.current.at, air.source, live, air.planToken])}
+          actions={actions} profile={profile} loadingAir={loadingAir}
+          context={air.source === 'sample' ? { area } : air.planToken ? { planToken: air.planToken } : undefined}
+          canExplain={features.gemini}
+          canSpeak={features.voice}
         />
         <CommunityBrief key={`${locationName}:${air.source}:${hour}`} locationName={locationName} air={air} selected={air.forecast[hour]} />
       </main>

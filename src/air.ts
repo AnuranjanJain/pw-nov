@@ -6,7 +6,7 @@ export const areas = {
 export type Area = keyof typeof areas;
 export type Reading = { at: string; aqi: number; pollutant?: string; pm25?: number };
 export type AirSource = 'sample' | 'google' | 'open-meteo';
-export type Air = { current: Reading; forecast: Reading[]; source: AirSource; fallback?: boolean };
+export type Air = { current: Reading; forecast: Reading[]; source: AirSource; fallback?: boolean; planToken?: string };
 export type LiveAir = Air & { source: Exclude<AirSource, 'sample'> };
 export type CityAir = { locationName: string; air: LiveAir };
 export const choices = {
@@ -86,7 +86,13 @@ export function makePlan(profile: Profile, air: Air): Action[] {
     const hour = Number(istHour.format(new Date(reading.at)));
     return hour >= periodStart && hour < periodEnd;
   });
-  const best = bestWindow(inPeriod.length ? { ...air, forecast: inPeriod } : air);
+  const best = bestWindow({ ...air, forecast: inPeriod });
+  const outsidePeriod = inPeriod.length === 0 ? bestWindow(air) : undefined;
+  const outdoorAlternative = best
+    ? `If you must go out, ${time(best.at)} has a lower forecast reading. Recheck before leaving.`
+    : outsidePeriod
+      ? `No forecast is available for your selected ${profile.activity.toLowerCase()} period. The forecast at ${time(outsidePeriod.at)} is lower and outside that period. Recheck before leaving.`
+      : 'For essential trips, limit strenuous activity and keep time outside brief when pollution is elevated.';
   const outdoor = {
     id: 'outdoor',
     title: fixed ? 'Keep school pickup short'
@@ -101,7 +107,7 @@ export function makePlan(profile: Profile, air: Air): Action[] {
           ? sensitive ? 'Choose indoor play or exercise for the sensitive household member today.' : 'Swap vigorous outdoor exercise for an indoor session when readings are elevated.'
         : 'Use the hourly forecast to plan your activity and check conditions again before leaving.',
     impact: 'Less time outdoors during elevated pollution can reduce exposure.',
-    alternative: best && !fixed && !severe ? `If you must go out, ${time(best.at)} has a lower forecast reading. Recheck before leaving.` : 'For essential trips, limit strenuous activity and keep time outside brief when pollution is elevated.',
+    alternative: fixed || severe ? 'For essential trips, limit strenuous activity and keep time outside brief when pollution is elevated.' : outdoorAlternative,
   } satisfies Action;
   const indoor = {
     id: 'indoor',

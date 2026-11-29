@@ -4,6 +4,7 @@ import { topics, type Action, type Area, type Profile, type Topic } from './air.
 import { VoiceReadout } from './VoiceReadout.tsx';
 
 type Reply = { source: 'rules' | 'gemini'; text: string };
+export type AssistantContext = { area: Area } | { planToken: string };
 
 function rulesReply(action: Action): Reply {
   return { source: 'rules', text: `${action.body} ${action.impact} ${action.alternative}` };
@@ -15,9 +16,9 @@ function isReply(value: unknown): value is Reply {
   return (source === 'gemini' || source === 'rules') && typeof text === 'string' && Boolean(text.trim());
 }
 
-export function AskSaans({ actions, area, profile, canExplain, canSpeak, loadingAir }: {
+export function AskSaans({ actions, context, profile, canExplain, canSpeak, loadingAir }: {
   actions: Action[];
-  area: Area;
+  context?: AssistantContext;
   profile: Profile;
   canExplain: boolean;
   canSpeak: boolean;
@@ -25,6 +26,7 @@ export function AskSaans({ actions, area, profile, canExplain, canSpeak, loading
 }) {
   const [reply, setReply] = useState<Reply>();
   const [pending, setPending] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const [selectedTopic, setSelectedTopic] = useState(actions[0].id);
   const request = useRef<AbortController>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -33,7 +35,7 @@ export function AskSaans({ actions, area, profile, canExplain, canSpeak, loading
     const action = actions.find((item) => item.id === topic);
     if (!action) return;
     setSelectedTopic(topic);
-    if (!canExplain) {
+    if (!canExplain || !context || needsRefresh) {
       setReply(rulesReply(action));
       return;
     }
@@ -47,9 +49,10 @@ export function AskSaans({ actions, area, profile, canExplain, canSpeak, loading
       const response = await fetch('/api/explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic, area, profile }),
+        body: JSON.stringify({ ...context, topic, profile }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(18_000)]),
       });
+      if (response.status === 409 && !controller.signal.aborted) setNeedsRefresh(true);
       if (!response.ok) throw new Error('Explanation unavailable');
       const data: unknown = await response.json();
       if (!isReply(data)) throw new Error('Invalid explanation');
@@ -65,7 +68,7 @@ export function AskSaans({ actions, area, profile, canExplain, canSpeak, loading
     <section id="assistant" className="section assistant card" aria-labelledby="assistant-title">
       <div className="overline"><Sparkles size={16} /> PERSONAL GUIDANCE</div>
       <h2 id="assistant-title">Ask Saans</h2>
-      <p>{canExplain ? 'Ask Gemini to explain a choice in your plan.' : 'Explore the choices in your current plan using Saans’s recommendation rules.'}</p>
+      <p>{canExplain && context ? 'Ask Gemini to explain a choice in your plan.' : 'Explore the choices in your current plan using Saans’s recommendation rules.'}</p>
       <div className="questions">
         {(Object.keys(topics) as Topic[]).map((topic) => (
           <button className="secondary" key={topic} onClick={() => void ask(topic)} disabled={pending || loadingAir}>
@@ -73,9 +76,10 @@ export function AskSaans({ actions, area, profile, canExplain, canSpeak, loading
           </button>
         ))}
       </div>
-      {canSpeak && !loadingAir && <VoiceReadout key={selectedTopic} area={area} profile={profile} topic={selectedTopic} />}
+      {canSpeak && context && !loadingAir && <VoiceReadout key={selectedTopic} context={context} profile={profile} topic={selectedTopic} />}
       <div aria-live="polite">
         {pending && <p>Preparing your explanation…</p>}
+        {needsRefresh && <p>Refresh the live reading to get a new Gemini explanation.</p>}
         {reply && (
           <div className="reply">
             <strong>{reply.source === 'gemini' ? 'Explained by Gemini' : 'Rule-based explanation'}</strong>

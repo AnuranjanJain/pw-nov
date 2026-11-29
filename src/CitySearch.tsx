@@ -1,23 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Search } from 'lucide-react';
-import type { CityAir, Reading } from './air.ts';
-
-function isReading(value: unknown): value is Reading {
-  if (!value || typeof value !== 'object') return false;
-  const { at, aqi, pollutant, pm25 } = value as Partial<Reading>;
-  return typeof at === 'string' && Number.isFinite(Date.parse(at))
-    && typeof aqi === 'number' && Number.isInteger(aqi) && aqi >= 0 && aqi <= 500
-    && (pollutant === undefined || typeof pollutant === 'string')
-    && (pm25 === undefined || (typeof pm25 === 'number' && Number.isFinite(pm25) && pm25 >= 0));
-}
-
-function isCityAir(value: unknown): value is CityAir {
-  if (!value || typeof value !== 'object') return false;
-  const { locationName, air } = value as Partial<CityAir>;
-  return typeof locationName === 'string' && Boolean(locationName.trim())
-    && (air?.source === 'google' || air?.source === 'open-meteo') && isReading(air.current)
-    && Array.isArray(air.forecast) && air.forecast.every(isReading);
-}
+import type { CityAir } from './air.ts';
+import { isCityAir } from './air-response.ts';
 
 export function CitySearch({ onResult }: { onResult: (result: CityAir) => void }) {
   const [query, setQuery] = useState('');

@@ -7,12 +7,21 @@ export default defineConfig({
   testDir: './tests/e2e',
   use: {
     baseURL,
-    browserName: 'chromium',
     trace: 'retain-on-failure',
-    ...(process.env.CHROMIUM_EXECUTABLE
-      ? { launchOptions: { executablePath: process.env.CHROMIUM_EXECUTABLE } }
-      : {}),
   },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        browserName: 'chromium',
+        ...(process.env.CHROMIUM_EXECUTABLE
+          ? { launchOptions: { executablePath: process.env.CHROMIUM_EXECUTABLE } }
+          : {}),
+      },
+    },
+    { name: 'firefox', grep: /@cross-browser/, use: { browserName: 'firefox' } },
+    { name: 'webkit', grep: /@cross-browser/, use: { browserName: 'webkit' } },
+  ],
   webServer: {
     command: 'npm start',
     url: baseURL,

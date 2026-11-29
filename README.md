@@ -10,7 +10,7 @@ Saans is a Delhi-NCR winter smog assistant for **Challenge 6 · Urban Air Qualit
 
 | Air outlook | Household plan | Ask Saans |
 | --- | --- | --- |
-| Compare hourly AQI, source, and timestamps. | Adapt advice for sensitive people, school schedules, transport, and purifier access. | Get a Gemini explanation or hear the sample recommendation read by Vasudha. |
+| Compare hourly AQI, source, and timestamps. | Adapt advice for sensitive people, school schedules, transport, and purifier access. | Get a Gemini explanation or hear the recommendation read by Vasudha. |
 
 > [!IMPORTANT]
 > The public city search uses modeled **US AQI** from Open-Meteo and Copernicus CAMS. The three labeled sample scenarios use **India CPCB AQI**. Their numbers and categories should be interpreted on their own scales.
@@ -43,6 +43,7 @@ Requires Node.js 22.18+ and npm.
 ```sh
 npm ci
 npm run dev          # http://127.0.0.1:4173
+npm run lint         # TypeScript lint checks
 npm test             # rules, API, media budget, and provider failure cases
 npm run test:coverage # line and branch coverage for shared rules and server modules
 npm run build        # TypeScript checks and production frontend
@@ -66,21 +67,21 @@ In the key’s Google Cloud project, link an active billing account and enable b
 
 ## Vasudha voice playback
 
-Set `GNANI_API_KEY` in your local `.env` and restart Saans. With sample air data selected, open **Ask Saans** and choose **Listen to the recommendation with Vasudha**. The server derives the same recommendation shown in the plan and sends its script to [Gnani Timbre v3.0](https://docs.gnani.ai/api/TTS/tts-inference) in Indian English. Voice playback is available when the key is configured. For the public Vercel demo, add the key as a sensitive Production environment variable and redeploy.
+Set `GNANI_API_KEY` in your local `.env` and restart Saans. Open **Ask Saans** in a live or sample plan and choose **Listen to the recommendation with Vasudha**. The server derives the same recommendation shown in the plan and sends its script to [Gnani Timbre v3.0](https://docs.gnani.ai/api/TTS/tts-inference) in Indian English. Voice playback is available when the key is configured. For the public Vercel demo, add the key as a sensitive Production environment variable and redeploy.
 
 ## Judge walkthrough
 
-1. Open New Delhi and scrub the outlook to compare hours. Switch to Noida to try the severe sample at AQI 438. Toggle **2D view** to see the same readings without the skyline.
+1. Search for `Noida, Uttar Pradesh` and check the source, AQI scale, and reading time. Compare the available forecast hours. For a repeatable severe scenario, return to samples and choose Noida at India CPCB AQI 438.
 2. Under **Your plan for today**, select **Child or sensitive household**, then **Fixed school pickup** and **No purifier**. Watch the priorities and indoor alternative change.
 3. Open **Impact and alternatives**. Exposure reduction and avoided tailpipe emissions are distinct effects. Saans does not estimate health outcomes or citywide impacts.
 4. Open **Plan a transit trip in Google Maps** to start a transit route from the selected area. Enter your destination on Google Maps.
-5. Use **Ask Saans** to explain a recommendation, then copy the community checklist. It includes the selected area, timestamp, and forecast but leaves out household selections.
+5. Use **Ask Saans** to explain the school pickup plan with Gemini or hear it with Vasudha. Then copy the community checklist. It includes the selected area, timestamp, and forecast but leaves out household selections.
 
 ## Approach and assumptions
 
-- `src/air.ts` contains the shared decision logic, area list, and synthetic sample scenarios dated 15 January 2025. The samples use India CPCB, where higher values indicate poorer air. The selected activity period informs which lower forecast reading is suggested. A fixed schedule preserves the trip, and a lower forecast is never described as safe.
-- `src/App.tsx` coordinates the dashboard. Separate components handle the opening film, forecast controls, daily plan, assistant, and community checklist. `src/air.ts` keeps the decisions reusable across the browser and server. `server/` validates requests and calls the configured providers. Gemini sees a preset question and the selected advice. It does not select actions, alter readings, or receive a user's raw profile or identity.
-- Optional live mode uses Google Maps Air Quality for a searched Indian city or one of the three preset areas. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible. Live readings are explained locally from the displayed data, while Gemini explains sample scenarios.
+- `src/air.ts` contains the shared decision logic, area list, and synthetic sample scenarios dated 15 January 2025. The samples use India CPCB, where higher values indicate poorer air. The plan identifies lower forecast readings inside the selected activity period and clearly labels any suggestion outside it. It preserves fixed pickup times.
+- `src/App.tsx` coordinates the dashboard. Separate components handle the opening film, forecast controls, daily plan, assistant, and community checklist. `src/air.ts` keeps the decisions reusable across the browser and server. `server/` validates requests and calls the configured providers. For live readings, the server signs the validated AQI snapshot for up to 15 minutes. Ask Saans uses it to recompute the plan without fetching AQI again. Gemini receives the preset question and selected advice. If the snapshot expires, refresh the city reading to resume Gemini or voice. The page continues to show the rule-based plan.
+- Optional live mode uses Google Maps Air Quality for a searched Indian city or one of the three preset areas. Set `ENABLE_GOOGLE_AIR=true` and `GOOGLE_MAPS_API_KEY` only after confirming billing, attribution, and quotas. Unavailable or stale current data falls back to labeled samples. A missing forecast leaves the current reading visible.
 - Air quality is a location-level estimate. Saans does not measure indoor air or estimate an individual's exposure. General guidance draws on [CPCB](https://airquality.cpcb.gov.in/AQI_India/), [WHO](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication), and the [EPA](https://www.epa.gov/indoor-air-quality-iaq/guide-air-cleaners-home).
 - The opening film uses an original AI-generated Delhi dawn still, animated as a six-second camera push with FFmpeg. The same scene has six AQI illustrations. The hero picks one based on the severity band for the current AQI scale, even for other cities. These images are illustrative and do not show real-time visibility.
 
@@ -98,16 +99,18 @@ The sample flow, Open-Meteo lookup, and Google Maps transit links work with no k
 
 ## Verification and security
 
-The current release passed **30 unit and HTTP tests** and **7 Chromium walkthroughs**. The measured shared rules and server modules reached **98.9% line coverage** and **93.3% branch coverage**.
+The current release passed automated unit, HTTP, and browser checks. The coverage report measures the shared rules and server modules.
 
 Install the Playwright Chromium browser once, then run the browser suite. Set `CHROMIUM_EXECUTABLE` if using an existing Chrome or Chromium binary.
 
 ```sh
 npx playwright install chromium
 npm run test:e2e
+npx playwright install firefox webkit
+npm run test:cross-browser
 ```
 
-The browser tests cover severe smog, fixed pickup, provider outage fallback, spoken recommendations, keyboard navigation, reduced motion, and axe WCAG A/AA checks. The HTTP tests check stale and fresh Maps data, duplicate Gemini requests, voice rate limits, and malformed or cross-site requests. Every Vercel build runs the automated backend and rules suite with 95% line and 80% branch coverage gates. The public release check verifies the deployed commit, security headers, and live provider outputs.
+The browser tests cover severe smog, fixed pickup, provider outage fallback, spoken recommendations, keyboard navigation, reduced motion, and axe WCAG A/AA checks. The HTTP tests check stale and fresh Maps data, duplicate Gemini requests, voice rate limits, and malformed or cross-site requests. GitHub Actions runs lint, coverage, and browser tests across Chromium, Firefox, and WebKit. Every Vercel build runs lint and the backend and rules suite with 95% line and 80% branch coverage gates. The public release check verifies the deployed commit, security headers, and live provider outputs.
 
 Production sends a restrictive Content Security Policy, blocks framing, and disables browser access to the camera, microphone, and geolocation. Paid endpoints accept only JSON containing the app’s known choices. Shared results are stored in bounded per-instance memory. There are no accounts or stored user profiles.
 
@@ -119,7 +122,7 @@ Production sends a restrictive Content Security Policy, blocks framing, and disa
 | Mobile opening poster | 122,734 bytes | 22,980 bytes |
 | Film and poster on mobile | 561,756 bytes | 224,052 bytes |
 
-The page preloads a screen-sized poster for the default sample and fetches only the active background. The film is available for the default New Delhi sample. It waits until it is visible and the browser can start it, pauses offscreen, and is skipped in reduced-motion or data-saving mode. A test enforces a 250 KB combined budget for the mobile opening assets. Vasudha returns a complete 64 kbps MP3 file in a single response. The same pickup recommendation produced an 86,784-byte MP3 in a live local check.
+The page preloads a screen-sized poster for the default sample and fetches only the active background. The film is available for the default New Delhi sample. It waits until it is visible and the browser can start it, pauses offscreen, and is skipped in reduced-motion or data-saving mode. Tests cap the mobile opening assets at 250 KB and the uncompressed first-load JavaScript and CSS at 285 KB. Vasudha returns a complete 64 kbps MP3 file in a single response. The same pickup recommendation produced an 86,784-byte MP3 in a live local check.
 
 Each active server instance coalesces concurrent requests for identical AI outputs and retains successful results for up to ten minutes. Gemini explanations and MP3 audio are bounded by item count, and audio is also bounded by size. Rules fallbacks and provider errors remain retryable. Cache hits use no provider quota. Optional Google Maps Air Quality responses are outside this cache. Successful open-data estimates are reused for five minutes on each instance; stale and failed results are never stored.
 
@@ -143,6 +146,6 @@ gcloud run deploy saans --source=. --project=PROJECT_ID --region=asia-south1 \
   --update-secrets=GEMINI_API_KEY=saans-gemini-api-key:latest
 ```
 
-The public preview should show a Gemini explanation for the sample using **Ask Saans**. Review the browser console and verify the rules fallback before submitting. Run `npm run check:release -- GITHUB_REPO_URL PUBLIC_PREVIEW_URL` to verify the published commit, branch count, repository size, and live Gemini and optional Vasudha responses on the public preview.
+The public preview should show a Gemini explanation for a searched city using **Ask Saans**. Review the browser console and verify the rules fallback before submitting. Run `npm run check:release -- GITHUB_REPO_URL PUBLIC_PREVIEW_URL` to verify the published commit, branch count, repository size, and live Gemini and optional Vasudha responses on the public preview.
 
 Publish only `main` in a public GitHub repository. Keep the tracked files and Git history below 10 MB, and exclude dependencies, build outputs, and local secrets. Include the public repository URL and preview URL as appropriate after confirming the official submission instructions.

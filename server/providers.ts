@@ -50,7 +50,7 @@ export async function explain(action: Action, topic: Topic, key: string | undefi
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
       signal: AbortSignal.timeout(15_000), redirect: 'error',
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: 'Explain the supplied recommendation in two or three short sentences. Only paraphrase the supplied advice and its effects. Do not invent air data, time windows, medical advice, or quantified impacts.' }] },
+        systemInstruction: { parts: [{ text: 'Explain the supplied recommendation in two or three short sentences. Only paraphrase the supplied advice and its effects. Preserve any fixed schedules and state when a forecast falls outside the selected period. Never describe a lower forecast as safe to exercise in. Do not invent air data, time windows, medical advice, or quantified impacts.' }] },
         contents: [{ parts: [{ text: JSON.stringify({ question: topics[topic], action }) }] }],
         generationConfig: { maxOutputTokens: 300, thinkingConfig: { thinkingBudget: 0 }, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } },
       }),

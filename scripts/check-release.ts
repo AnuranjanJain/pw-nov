@@ -48,27 +48,34 @@ try {
   assert.equal(config.gemini, true, 'Gemini must be configured on the public preview');
   const air = await (await fetchOk(new URL('/api/air?area=delhi&mode=sample', preview))).json();
   assert.equal(air.source, 'sample');
+  let assistantContext: { area: string } | { planToken: string } = { area: 'delhi' };
   if (config.liveProvider === 'open-meteo') {
     const city = await (await fetchOk(new URL('/api/city', preview), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: 'Mumbai, Maharashtra' }),
+      body: JSON.stringify({ query: 'Noida, Uttar Pradesh' }),
     })).json();
-    assert.match(city.locationName, /^Mumbai/);
+    assert.match(city.locationName, /^Noida/);
     assert.equal(city.air.source, 'open-meteo');
     assert.ok(Number.isInteger(city.air.current.aqi));
     assert.ok(Number.isFinite(Date.parse(city.air.current.at)));
+    assert.equal(typeof city.air.planToken, 'string', 'The live reading must support Ask Saans');
+    assistantContext = { planToken: city.air.planToken };
     console.log(`Public live city search returned modeled US AQI for ${city.locationName}.`);
   }
   const request: RequestInit = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ area: 'delhi', profile: defaults, topic: 'outdoor' }),
+    body: JSON.stringify({
+      ...assistantContext,
+      profile: { ...defaults, schedule: 'Fixed school pickup', household: 'Child or sensitive household', purifier: 'No purifier' },
+      topic: 'outdoor',
+    }),
   };
   const answer = await (await fetchOk(new URL('/api/explain', preview), request)).json();
   assert.equal(answer.source, 'gemini', 'The public preview returned the rules fallback');
   assert.ok(typeof answer.text === 'string' && answer.text.trim());
-  console.log('Public preview served the sample scenario and a live Gemini answer.');
+  console.log(`Public Gemini explained the ${'planToken' in assistantContext ? 'live city' : 'sample'} school-pickup plan.`);
 
   if (config.voice) {
     const voice = await fetchOk(new URL('/api/voice', preview), request);
